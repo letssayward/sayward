@@ -5,7 +5,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"><title>SAYWARD v7.0.22 · Learning Dashboard</title>
 <!-- v7.0.5 Speaking VOCA first-launch default + DB MP3 mapping + admin reconciliation + wake lock -->
-<meta name="sayward-release" content="7.0.22">
+<meta name="sayward-release" content="7.0.23">
 <script id="sayward-version-source">
 (function(){
   const marker=document.querySelector('meta[name="sayward-release"]');
@@ -20396,6 +20396,10 @@ function mvBgSyncStartButton274(){
   try{
     const s=window.MV_BG_PLAYBACK_207;
     if(!s || !s.wasActive)return false;
+    // Never stop a new playback on focus/pageshow after user tapped Continue.
+    if(M536.mode==='full'||M536.mode==='infinite'){
+      s.wasActive=false;s.restorePending=false;return false;
+    }
     mvBgMarkPaused274();
     // The old automatic restore must not flip M536 back to "full" merely
     // because the app became visible. User explicitly resumes with one tap.
@@ -20506,6 +20510,23 @@ function mvCaptureBackgroundSync275(){
 
   // Feed the SAME shared resume state used by the bottom button.
   mvRestoreSharedResume275();
+  try{
+    const session=window.MV_PLAYBACK_SESSION_281;
+    if(session){
+      if(!['single','overall','course'].includes(session.kind))session.kind='course';
+      session.scope=MV_BG_SYNC_275.course;
+      session.status='paused';
+      session.reason='android-background-resume-checkpoint';
+      session.m536Checkpoint={
+        mode:MV_BG_SYNC_275.mode,course:MV_BG_SYNC_275.course,
+        cursor:MV_BG_SYNC_275.cursor,rep:0,itemDone:false,
+        nextCursor:MV_BG_SYNC_275.cursor,itemKey:MV_BG_SYNC_275.itemKey,
+        infiniteItem:MV_BG_SYNC_275.infiniteItem
+      };
+      session.screen={course:MV_BG_SYNC_275.course,lesson:Number(myClassLessonNo)||1,tab:String(myClassTab||'chunks')};
+      if(session.kind==='single' && !session.lesson)session.lesson=Number(myClassLessonNo)||1;
+    }
+  }catch(e){}
 
   // Stop synchronously. Android can suspend timers immediately after this event.
   mvHoldIdlePlayback275();
@@ -20523,6 +20544,12 @@ function mvCaptureBackgroundSync275(){
 
 function mvShowPausedAfterReturn275(){
   if(!MV_BG_SYNC_275.suspended)return false;
+  // A focus event must never cancel an already restarted utterance.
+  if(M536.mode==='full'||M536.mode==='infinite'){
+    MV_BG_SYNC_275.suspended=false;
+    if(window.MV_BG_PLAYBACK_207)MV_BG_PLAYBACK_207.wasActive=false;
+    return false;
+  }
 
   // Re-assert idle because pageshow/focus/older callbacks may have stale state.
   mvHoldIdlePlayback275();
@@ -21284,6 +21311,12 @@ function mv281ResolveResumeCursor(cp,course){
 }
 function mv281ResumeM536(course,cp,screen){
   mv281ShowM536Page(course,screen);
+  // Recover a valid playlist before telling the UI that playback restarted.
+  try{if(cp?.mode!=='infinite' && !(m536BuildPlaylist(course)||[]).length)return false}catch(e){return false}
+  try{
+    if(window.MV_BG_SYNC_275)window.MV_BG_SYNC_275.suspended=false;
+    if(window.MV_BG_PLAYBACK_207){window.MV_BG_PLAYBACK_207.wasActive=false;window.MV_BG_PLAYBACK_207.restorePending=false}
+  }catch(e){}
   try{M536_TOGGLE_STATE.pausedMode='idle';M536_TOGGLE_STATE.pausedInfiniteItem=null}catch(e){}
   if(cp?.mode==='infinite'&&cp.infiniteItem){
     try{m536RunInfinite({...cp.infiniteItem,course});return true}catch(e){return false}
@@ -21595,14 +21628,25 @@ function mv281ToggleM536(){
     const ok=mv281ResumeSingle();myClassSyncButtons?.();return ok;
   }
   if(MV281.kind==='overall'&&MV281.status==='paused'&&window.MV_ALL_REPEAT_219?.active){
-    MV281.status='playing';MV281.reason='bottom-resume-overall';
-    const ok=mv281ResumeM536(MV281.scope,MV281.m536Checkpoint,MV281.screen);myClassSyncButtons?.();return ok;
+    const ok=mv281ResumeM536(MV281.scope,MV281.m536Checkpoint,MV281.screen);
+    if(ok) {MV281.status='playing';MV281.reason='bottom-resume-overall'}
+    else myClassSetStatus?.('재생 목록을 불러오지 못했습니다. 연결 확인 후 계속을 누르세요.',false);
+    myClassSyncButtons?.();return ok;
   }
   if(MV281.kind==='course'&&MV281.status==='paused'&&MV281.scope===String(ACTIVE_STUDY_COURSE||M536.course||'')){
-    MV281.status='playing';MV281.reason='bottom-resume-course';
-    const ok=mv281ResumeM536(MV281.scope,MV281.m536Checkpoint,MV281.screen);myClassSyncButtons?.();return ok;
+    const ok=mv281ResumeM536(MV281.scope,MV281.m536Checkpoint,MV281.screen);
+    if(ok){MV281.status='playing';MV281.reason='bottom-resume-course'}
+    else myClassSetStatus?.('재생 목록을 불러오지 못했습니다. 연결 확인 후 계속을 누르세요.',false);
+    myClassSyncButtons?.();return ok;
   }
 
+  // Recover after an Android interruption even if an older handler reset the UI.
+  if(window.MV_BG_SYNC_275?.suspended && MV281.m536Checkpoint && MV281.scope){
+    const ok=mv281ResumeM536(MV281.scope,MV281.m536Checkpoint,MV281.screen);
+    if(ok){MV281.status='playing';MV281.reason='android-resume-recovered'}
+    else MV281.status='paused';
+    myClassSyncButtons?.();return ok;
+  }
   // A directly opened lesson uses a one-lesson, one-cycle session.
   if(MV281.direct){return mv281StartSingle(MV281.direct.course,MV281.direct.lesson)}
 
@@ -22322,7 +22366,7 @@ function syncButtons289(){
   const b=document.getElementById('myClassPlayPause');if(!b)return;
   const playing=isPlaying289();
   if(playing)b.innerHTML='⏸<br>일시정지';
-  else if(SESSION?.status==='paused'&&['course','overall','single'].includes(String(SESSION.kind||'')))b.innerHTML='▶<br>계속';
+  else if((SESSION?.status==='paused'&&['course','overall','single'].includes(String(SESSION.kind||''))) || window.MV_BG_SYNC_275?.suspended)b.innerHTML='▶<br>계속';
   else if(SESSION?.direct)b.innerHTML='▶<br>이 수업 시작';
   else b.innerHTML='▶<br>전체 시작';
   b.setAttribute('aria-pressed',playing?'true':'false');
