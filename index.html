@@ -5,7 +5,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"><title>SAYWARD v7.0.26 · Learning Dashboard</title>
 <!-- v7.0.5 Speaking VOCA first-launch default + DB MP3 mapping + admin reconciliation + wake lock -->
-<meta name="sayward-release" content="7.0.32">
+<meta name="sayward-release" content="7.0.35">
 <script id="sayward-version-source">
 (function(){
   const marker=document.querySelector('meta[name="sayward-release"]');
@@ -3811,6 +3811,7 @@ body.mvSwipeActive246{overscroll-behavior:none!important}
 <button class="drawerItem" id="swOfficialSubmitOpen" type="button"><span class="drawerIcon">📤</span><span class="drawerItemText">GPT 활용 공식 학습 답안제출<small>아침·점심·저녁 · 인증된 DB 제출</small></span></button>
 <button class="drawerItem" data-drawer-action="accountDashboard"><span class="drawerIcon">📈</span><span class="drawerItemText">학습 대시보드<small>종합 · 패턴 · 단어 · 학습 시간 · 취약점</small></span></button>
 <div class="drawerDivider"></div><div class="drawerSectionTitle">학습 바로가기</div>
+<button class="drawerItem" id="fluencyDrawer726" type="button"><span class="drawerIcon">⚡</span><span class="drawerItemText">Chunk Fluency Lab<small>소리영어 실전 Chunk · 빠른 회상 · 변형 · 간격 복습</small></span></button>
 <button class="drawerItem" data-drawer-action="patternSentence" type="button"><span class="drawerIcon">✍️</span><span class="drawerItemText">패턴/단어 학습<small>패턴 문제 · Speaking VOCA 단어 문제</small></span></button>
 <button class="drawerItem" data-drawer-action="studyFriends"><span class="drawerIcon">🎬</span><span class="drawerItemText">Friends<small>드라마 대사 · Chunk · 핵심 문장 · 말하기</small></span></button>
 <button class="drawerItem" data-drawer-action="studyBusiness"><span class="drawerIcon">💼</span><span class="drawerItemText">Business 영어<small>프레젠테이션 · 핵심 표현 · 발표 연습</small></span></button>
@@ -3821,7 +3822,7 @@ body.mvSwipeActive246{overscroll-behavior:none!important}
 <button class="drawerItem" data-drawer-action="compare"><span class="drawerIcon">🔎</span><span class="drawerItemText">단어 비교<small>비슷한 단어와 뜻 · 예문 비교</small></span></button>
 <div class="drawerDivider"></div><div class="drawerSectionTitle">4. 문장 말하기</div>
 
-<button class="drawerItem" id="fluencyDrawer726" type="button"><span class="drawerIcon">⚡</span><span class="drawerItemText">Chunk Fluency Lab<small>소리영어 실전 Chunk · 빠른 회상 · 변형 · 간격 복습</small></span></button>
+
 <button class="drawerItem" data-drawer-action="sentenceSpeaking"><span class="drawerIcon">🗣️</span><span class="drawerItemText">문장 말하기 연습<small>학습 예문 · 실전 리딩 · MY · 소리영어 문장</small></span></button>
 <button class="drawerItem" data-drawer-action="voicePractice"><span class="drawerIcon">🎙️</span><span class="drawerItemText">음성 녹음 학습<small>자유 문장 녹음 · 정답 음성 · 비교 듣기</small></span></button>
 <div class="drawerDivider"></div><div class="drawerSectionTitle">기타</div>
@@ -36301,6 +36302,18 @@ let loadToken=0;
 <style id="sw729-styles">
 .sw729Box{background:white;border:1px solid #d7e2f1;border-radius:18px;margin:12px 0 16px;padding:15px;color:#27416c}.sw729HubTitle{display:flex;flex-direction:column;gap:4px;margin:9px 0 11px}.sw729HubTitle b{font-size:16px}.sw729HubTitle small{font-size:11px;color:#74849d}.sw729Label{display:block;color:#5a6e8c;font-size:12px;margin:9px 0 5px}.sw729Select,.sw729Existing select{width:100%;border:1px solid #cfdaed;border-radius:11px;padding:10px;background:#f8faff;color:#1c3461;font-size:14px}.sw729Days{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:12px 0}.sw729Day{border:1px solid #d0dcf0;border-radius:12px;padding:11px 5px;background:#fff;color:#2f4775;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer}.sw729Day b{font-size:13px}.sw729Day small{font-size:10px}.sw729Day[aria-pressed=true]{background:#e9efff;border:2px solid #5369cd}.sw729Day:disabled{opacity:.45;cursor:not-allowed}.sw729Detail{border-top:1px solid #e7ecf5;padding-top:10px}.sw729Chunk{display:flex;align-items:flex-start;gap:8px;padding:7px 0;border-bottom:1px dashed #e9eef4}.sw729Chunk span{flex:1;min-width:0;overflow-wrap:anywhere;font-size:12px}.sw729Chunk small{display:block;color:#687b98;margin-top:3px}.sw729Actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:11px}.sw729Actions button,.sw729Existing button{border:1px solid #9badde;background:#edf2ff;color:#2b4287;font-size:12px;border-radius:10px;min-height:44px;padding:7px;font-weight:800}.sw729Actions button:last-child,.sw729Existing button{color:#fff;background:#4a5fc6;border-color:#4a5fc6}.sw729Existing{display:grid;grid-template-columns:1fr 1fr;gap:8px}.sw729Existing label{font-size:12px;color:#536988}.sw729Existing button{grid-column:1/-1}.sw729Message{font-size:11px;color:#627696;margin-top:9px;line-height:1.5}.sw729Player{background:#f1f5fc;padding:10px;border-radius:10px;font-size:12px;line-height:1.6;margin-top:9px}.sw729Player button{padding:7px;margin-top:5px;border-radius:8px;border:1px solid #a5b7db;background:white;color:#304c8e}.sw729Actions button:disabled{opacity:.5}.sw731Sentences{display:flex;flex-direction:column;gap:8px;margin:10px 0}.sw731Sentence{background:#fff;border:1px solid #dfe7f3;border-radius:9px;padding:10px;display:grid;grid-template-columns:auto 1fr auto;gap:4px 8px;align-items:center}.sw731Sentence span{font-size:13px;line-height:1.5}.sw731Sentence small{grid-column:2/3;color:#617693;font-size:12px}.sw731Sentence button{grid-column:3;grid-row:1/3;min-width:36px;font-weight:700}.sw731Sentence b{font-size:10px;color:#586da5}
 @media(max-width:380px){.sw729Days{grid-template-columns:repeat(2,minmax(0,1fr))}.sw729Actions button{font-size:11px;padding:5px}}
+/* v7.0.35 · Speed DAY repeat stats and focus sentence actions */
+.sw735DayStats{padding:9px 12px;margin:7px 0 13px;border:1px solid #d6e2f8;background:#eef4ff;border-radius:12px;font-size:12px;font-weight:750;color:#284b7c}
+.sw735FocusHub{padding:13px;margin:10px 0;border:1px solid #c4c4ee;background:#f6f5ff;border-radius:13px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.sw735FocusHub button{border:0;border-radius:10px;padding:10px 13px;background:#584eb2;color:#fff;font-weight:800;cursor:pointer}
+.sw735FocusHub span{color:#554e81;font-size:12px}
+.sw735RoundStats{font-weight:750;font-size:12px;color:#3a4d82;text-align:center;padding:4px 0 10px}
+.sw735FocusButtons{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap;margin:6px 0}
+.sw735FocusButtons button{border:1px solid #a99adc;background:#f5f0ff;border-radius:11px;color:#493683;font-weight:850;font-size:12px;padding:10px 13px;cursor:pointer}
+.sw735FocusButtons button[aria-pressed="true"]{background:#dcd3ff;border-color:#6750ad}
+.sw735FocusButtons button:disabled{opacity:.55;cursor:wait}
+.sw735FocusButtons span{font-size:11px;color:#5d5285}
+#sw735SaveStatus{color:#5c477a;font-size:11px;text-align:center}
 </style>
 <div id="sw726Modal" class="sw726Modal" hidden role="dialog" aria-modal="true" aria-labelledby="sw726Title">
   <div class="sw726Wrap">
@@ -36311,10 +36324,12 @@ let loadToken=0;
     <section class="sw729Box" id="sw729LearningHub" aria-label="SECTION-DAY 및 기존 수업 Speed 학습">
       <div class="sw729HubTitle"><b>📚 SECTION–DAY 학습</b><small>12 SECTION · 36 DAY 목표 · 현재 공개된 패턴부터 학습</small></div>
       <label class="sw729Label" for="sw729Section">학습 SECTION</label><select id="sw729Section" class="sw729Select"><option value="">불러오는 중...</option></select>
-      <div id="sw729Days" class="sw729Days" aria-label="DAY 카드"></div>
+      <div id="sw729Days" class="sw729Days" aria-label="DAY 카드"></div><div id="sw735DayStats" class="sw735DayStats" role="status">DAY별 반복 기록을 불러옵니다.</div>
       <div id="sw729Detail" class="sw729Detail"></div>
+      <div class="sw735FocusHub"><button type="button" id="sw735FocusSpeed">🎯 기존 집중학습 문장 Speed 발화</button><span id="sw735FocusHubStatus">기존 집중학습 패턴과 문장 등록을 함께 연습합니다.</span></div>
       <div class="sw729HubTitle"><b>⚡ 기존 수업 DAY Speed 발화</b><small>원래 수업을 바꾸지 않고 동일한 엔진으로 실행</small></div>
       <div class="sw729Existing"><label>수업<select id="sw729Course"><option value="my">MY수업</option><option value="sori">소리영어</option><option value="opic">OPIC</option><option value="business">BUSINESS</option><option value="friends">FRIENDS</option></select></label><label>DAY<select id="sw729Lesson"><option value="">불러오는 중...</option></select></label><button type="button" id="sw729CourseSpeed">선택 DAY Speed 발화 ▶</button></div>
+      <div id="sw735CourseStats" class="sw735DayStats">기존 수업 DAY 반복 기록</div>
       <div id="sw729Message" class="sw729Message" role="status"></div>
     </section>
     <div id="sw726Lesson" class="sw726Lesson"></div>
@@ -36336,7 +36351,7 @@ let loadToken=0;
   </div>
   <section id="sw728Picker" class="sw728Picker" hidden aria-label="패턴 선택">
     <div class="sw728PickerTitle"><strong>훈련할 패턴 선택</strong><button type="button" id="sw728PickClose" aria-label="선택 닫기">✕</button></div>
-    <div class="sw728Modes"><label><input type="radio" name="sw728Mode" value="today" checked> 오늘 학습</label><label><input type="radio" name="sw728Mode" value="all"> 전체 26개</label><label><input type="radio" name="sw728Mode" value="custom"> 직접 선택</label></div>
+    <div class="sw728Modes"><label><input type="radio" name="sw728Mode" value="today" checked> 오늘 학습</label><label><input type="radio" name="sw728Mode" value="all"> 전체 패턴</label><label><input type="radio" name="sw728Mode" value="custom"> 직접 선택</label></div>
     <input id="sw728Search" type="search" placeholder="영어 패턴 · 한국어 뜻 검색" aria-label="패턴 검색">
     <div class="sw728PickActions"><button id="sw728All" type="button">전체 체크</button><button id="sw728None" type="button">전체 해제</button><span id="sw728PickedSummary">선택: 0개</span></div>
     <div id="sw728PickList" class="sw728PickList"></div>
@@ -36346,8 +36361,11 @@ let loadToken=0;
     <div class="sw727Progress"><span id="sw727Position">1 / 6</span><span id="sw727Phase">준비</span></div>
     <div class="sw727Bar"><i id="sw727BarFill"></i></div>
     <div class="sw727Prompt"><small>한국어를 보고 영어로 바로 말하세요</small><h2 id="sw727Korean">문장을 불러오는 중...</h2><div id="sw727Count" class="sw727Count">4</div><div id="sw727English" class="sw727English" hidden></div><div id="sw727Chunk" class="sw727Chunk"></div></div>
-    <div id="sw727Help" class="sw727Help">카운트다운은 발화를 시작할 목표 시간입니다. 긴 문장을 끝내야 하는 시간 제한은 아닙니다.</div>
+    <div id="sw735RoundStats" class="sw735RoundStats">학습 반복 기록 확인 중…</div><div id="sw727Help" class="sw727Help">카운트다운은 발화를 시작할 목표 시간입니다. 긴 문장을 끝내야 하는 시간 제한은 아닙니다.</div>
+    <div class="sw735FocusButtons"><button type="button" id="sw735FocusSentence">🎯 이 문장 집중 등록</button><button type="button" id="sw735FocusPattern">🎯 이 패턴 집중 등록</button><span id="sw735FocusStatus" role="status"></span></div>
     <div class="sw727Controls"><button id="sw727Start" type="button">▶ 시작</button><button id="sw727Pause" type="button" disabled>⏸ 일시정지</button><button id="sw727Reveal" type="button">정답 보기</button><button id="sw727Skip" type="button">다음 문장 →</button><button id="sw730NextDay" type="button" hidden>다음 DAY →</button></div>
+    <div class="sw727FooterText" id="sw735SaveStatus" role="status" aria-live="polite"></div>
+    <div class="sw727FooterText" id="sw734WakeStatus" hidden role="status" aria-live="polite"></div>
     <div class="sw727FooterText" id="sw727Notice">정답과 다음 문제는 자동으로 이어집니다. 자동 채점·녹음은 하지 않습니다.</div>
   </div>
 </div>

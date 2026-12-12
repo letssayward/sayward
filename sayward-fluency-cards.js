@@ -7,8 +7,8 @@ const login=()=>{const s=window.saywardAuth?.snapshot?.(),client=window.saywardA
 const message=t=>{if($('sw729Message'))$('sw729Message').textContent=t};
 const dayItems=()=>state.assign.filter(a=>a.section_id===state.section&&a.day_no===state.day&&a.status==='published').sort((a,b)=>a.sort_order-b.sort_order).map(a=>state.catalog.find(c=>c.chunk_key===a.chunk_key)).filter(Boolean);
 const buildQueue=chunks=>chunks.flatMap(c=>{
- const first=[c.example_ko&&c.example_en?{ko:c.example_ko,en:c.example_en,pattern:c.pattern,meaning:c.meaning_ko,chunk_key:c.chunk_key}:null,c.transfer_ko&&c.transfer_en&&c.transfer_en!==c.example_en?{ko:c.transfer_ko,en:c.transfer_en,pattern:c.pattern,meaning:c.meaning_ko,chunk_key:c.chunk_key}:null].filter(Boolean);
- for(const x of state.extras.get(c.chunk_key)||[])if(x.example_ko&&x.example_en)first.push({ko:x.example_ko,en:x.example_en,pattern:c.pattern,meaning:c.meaning_ko,chunk_key:c.chunk_key});
+ const first=[c.example_ko&&c.example_en?{ko:c.example_ko,en:c.example_en,pattern:c.pattern,meaning:c.meaning_ko,chunk_key:c.chunk_key,pattern_id:c.source_pattern_id||''}:null,c.transfer_ko&&c.transfer_en&&c.transfer_en!==c.example_en?{ko:c.transfer_ko,en:c.transfer_en,pattern:c.pattern,meaning:c.meaning_ko,chunk_key:c.chunk_key,pattern_id:c.source_pattern_id||''}:null].filter(Boolean);
+ for(const x of state.extras.get(c.chunk_key)||[])if(x.example_ko&&x.example_en)first.push({ko:x.example_ko,en:x.example_en,pattern:c.pattern,meaning:c.meaning_ko,chunk_key:c.chunk_key,pattern_id:c.source_pattern_id||''});
  const seen=new Set();return first.filter(q=>{const k=q.en.trim().toLowerCase();if(seen.has(k))return false;seen.add(k);return true});
 });
 
@@ -62,6 +62,8 @@ function renderDays(){
 }
 function renderDetail(){
  const chunks=dayItems();
+ const key=`fluency:${state.section}:${state.day}`;
+ const box=$('sw735DayStats');if(box){box.textContent='DAY 반복 기록 확인 중…';void window.saywardSpeedProgress?.roundSummary(key).then(n=>{if(box&&key===`fluency:${state.section}:${state.day}`)box.textContent=`S${state.section} DAY ${state.day} · 오늘 ${n.today}회 / 누적 ${n.total}회 완주 (자동채점 아님)`}).catch(e=>{if(box)box.textContent='반복 기록 조회 실패: '+e.message})}
  if(!chunks.length){$('sw729Detail').innerHTML='<p class="sw729Message">이 DAY는 콘텐츠 검수 후 공개됩니다.</p>';return;}
  $('sw729Detail').innerHTML=`<b>DAY ${state.day} · 등록 ${chunks.length}개 Chunk</b><div>${chunks.map((c,i)=>`<label class="sw729Chunk"><input type="checkbox" data-chunk="${safe(c.chunk_key)}" checked><span><strong>${i+1}. ${safe(c.pattern)}</strong><small>${safe(c.meaning_ko||'뜻 미등록')} · ${buildQueue([c]).length}문장</small></span></label>`).join('')}</div><div class="sw729Actions"><button id="sw729Learn" type="button">📖 일반 학습</button><button id="sw729Listen" type="button">🎧 연속 듣기</button><button id="sw729Speed" type="button">⚡ Speed 발화</button></div><div id="sw729Player" class="sw729Player" hidden></div>`;
  $('sw729Learn').addEventListener('click',()=>{stopListening();const chosen=selectedChunks();if(!chosen.length){message('패턴을 한 개 이상 선택하세요.');return;}let i=0;const p=$('sw729Player');p.hidden=false;
@@ -73,28 +75,54 @@ function renderDetail(){
    p.querySelectorAll('[data-audio]').forEach(b=>b.addEventListener('click',()=>say(buildQueue([c])[Number(b.dataset.audio)]?.en||c.example_en)));
   };show();message('일반 학습: 패턴 뜻과 원문·응용을 카드별로 확인합니다.');});
  $('sw729Listen').addEventListener('click',()=>{if(state.listening){stopListening();return;}const tasks=buildQueue(selectedChunks());if(!tasks.length){message('선택한 패턴에 발화 문장이 없습니다.');return;}startListening(tasks)});
- $('sw729Speed').addEventListener('click',()=>{stopListening();const q=buildQueue(selectedChunks());if(!q.length){message('선택한 패턴에 발화 문장이 없습니다.');return;}if(!window.saywardSpeedEngine?.startQueue(q,`S${state.section} DAY ${state.day}`,{onNextDay:nextFluencyDay}))message('Speed 엔진을 불러올 수 없습니다.')});
+ $('sw729Speed').addEventListener('click',()=>{stopListening();const q=buildQueue(selectedChunks());if(!q.length){message('선택한 패턴에 발화 문장이 없습니다.');return;}if(!window.saywardSpeedEngine?.startQueue(q,`S${state.section} DAY ${state.day}`,{onNextDay:nextFluencyDay,dayKey:`fluency:${state.section}:${state.day}`,sourceType:'fluency'}))message('Speed 엔진을 불러올 수 없습니다.')});
 }
-async function nextFluencyDay(){
- const available=state.days.filter(d=>state.assign.some(a=>a.section_id===d.section_id&&a.day_no===d.day_no&&a.status==='published'))
+function availableFluencyDays(){
+ return state.days.filter(d=>state.assign.some(a=>a.section_id===d.section_id&&a.day_no===d.day_no&&a.status==='published')
+   && state.assign.some(a=>a.section_id===d.section_id&&a.day_no===d.day_no&&a.status==='published'&&state.catalog.some(c=>c.chunk_key===a.chunk_key)))
  .sort((a,b)=>{
    const sa=state.sections.find(s=>s.section_id===a.section_id)?.sort_order||99;
    const sb=state.sections.find(s=>s.section_id===b.section_id)?.sort_order||99;
    return sa-sb||a.day_no-b.day_no;
  });
- const ix=available.findIndex(d=>d.section_id===state.section&&d.day_no===state.day);
- const next=available[ix+1];if(!next)return false;
+}
+async function playFluencyDay(next){
+ if(!next)return false;
  stopListening();state.section=next.section_id;state.day=next.day_no;
  $('sw729Section').value=next.section_id;renderDays();
- const queue=buildQueue(dayItems());if(!queue.length)return false;
- message(`S${next.section_id} DAY ${next.day_no}로 이동했습니다.`);
- return !!window.saywardSpeedEngine?.startQueue(queue,`S${next.section_id} DAY ${next.day_no}`,{onNextDay:nextFluencyDay});
+ const queue=buildQueue(dayItems());if(!queue.length){message('다음 DAY의 문장 데이터가 없습니다.');return false;}
+ message(`S${next.section_id} DAY ${next.day_no}로 이동했습니다. ▶ 처음부터를 눌러 시작하세요.`);
+ return !!window.saywardSpeedEngine?.startQueue(queue,`S${next.section_id} DAY ${next.day_no}`,{onNextDay:nextFluencyDay,dayKey:`fluency:${next.section_id}:${next.day_no}`,sourceType:'fluency'});
 }
+async function nextFluencyDay(){
+ const available=availableFluencyDays();
+ const ix=available.findIndex(d=>d.section_id===state.section&&d.day_no===state.day);
+ if(ix<0)return playFluencyDay(available[0]);
+ const next=available[ix+1];
+ if(!next){message('현재 DAY가 마지막 공개 DAY입니다.');return false;}
+ return playFluencyDay(next);
+}
+async function nextFromStandaloneSpeed(items){
+ // Today/All/Custom Speed may mix multiple sections. Use the first sentence's
+ // published Chunk as the deterministic anchor. If it has no match, start at
+ // the first available DAY rather than returning to the DAY selector.
+ if(!state.sections.length||!state.catalog.length)await loadCards();
+ const available=availableFluencyDays();
+ if(!available.length){message('학습 가능한 DAY가 없습니다.');return false;}
+ const firstKey=(items||[]).find(x=>x.chunk_key&&state.assign.some(a=>a.chunk_key===x.chunk_key&&a.status==='published'))?.chunk_key;
+ const anchor=firstKey?state.assign.find(a=>a.chunk_key===firstKey&&a.status==='published'):null;
+ const ix=anchor?available.findIndex(d=>d.section_id===anchor.section_id&&d.day_no===anchor.day_no):-1;
+ // Skip the anchor DAY, so pressing Next DAY actually opens a different DAY.
+ const next=ix>=0?available[ix+1]:available[0];
+ if(!next){message('마지막 공개 DAY까지 완료했습니다. 다음 DAY가 추가되면 이용할 수 있습니다.');return false;}
+ return playFluencyDay(next);
+}
+
 function selectedChunks(){const keys=[...$('sw729Detail').querySelectorAll('[data-chunk]:checked')].map(el=>el.dataset.chunk);return dayItems().filter(c=>keys.includes(c.chunk_key));}
 function stopListening(){state.speechToken++;state.listening=false;try{speechSynthesis.cancel()}catch(_){}const b=$('sw729Listen');if(b)b.textContent='🎧 연속 듣기';}
 function startListening(tasks){if(!('speechSynthesis' in window)){message('이 브라우저는 음성 재생을 지원하지 않습니다.');return;}stopListening();const token=state.speechToken;state.listening=true;state.playerIndex=0;$('sw729Listen').textContent='⏹ 연속 듣기 중지';const p=$('sw729Player');p.hidden=false;p.innerHTML='<b>🎧 연속 듣기</b><p id="sw729ListeningNow"></p>';const next=()=>{if(token!==state.speechToken||!state.listening)return;if(state.playerIndex>=tasks.length){stopListening();message(`연속 듣기 ${tasks.length}문장 완료. 이는 발화 성공으로 채점하지 않습니다.`);return;}const t=tasks[state.playerIndex++];const out=$('sw729ListeningNow');if(out)out.textContent=`${state.playerIndex}/${tasks.length} · ${t.en}\n${t.ko}`;const u=new SpeechSynthesisUtterance(t.en);u.lang='en-US';u.rate=.93;u.onend=()=>{if(token===state.speechToken)next()};u.onerror=()=>{if(token===state.speechToken){stopListening();message('음성 자동 재생이 중단되었습니다. 브라우저의 재생 정책을 확인하세요.')}};try{speechSynthesis.speak(u)}catch(e){stopListening();message('음성 재생 실패: '+e.message)}};next();}
 async function loadCards(){const a=login();if(!a){message('로그인하면 SECTION–DAY 데이터를 가져옵니다.');return;}if(state.uid&&state.uid!==a.uid){state.section='';state.catalog=[];}state.uid=a.uid;
- const q=await Promise.all([a.client.from('sayward_fluency_sections').select('*').order('sort_order'),a.client.from('sayward_fluency_days').select('*'),a.client.from('sayward_fluency_assignments').select('*'),a.client.from('sayward_fluency_catalog').select('chunk_key,pattern,meaning_ko,example_en,example_ko,transfer_en,transfer_ko').eq('owner_user_id',a.uid).eq('enabled',true)]);
+ const q=await Promise.all([a.client.from('sayward_fluency_sections').select('*').order('sort_order'),a.client.from('sayward_fluency_days').select('*'),a.client.from('sayward_fluency_assignments').select('*'),a.client.from('sayward_fluency_catalog').select('chunk_key,source_pattern_id,pattern,meaning_ko,example_en,example_ko,transfer_en,transfer_ko').eq('owner_user_id',a.uid).eq('enabled',true)]);
  const err=q.find(x=>x.error);if(err){message('SECTION–DAY DB 조회 실패: '+err.error.message);return;}
  [state.sections,state.days,state.assign,state.catalog]=q.map(x=>x.data||[]);
  const sync=await loadExpansionExamples(a);
@@ -102,10 +130,18 @@ async function loadCards(){const a=login();if(!a){message('로그인하면 SECTI
  if(!state.sections.some(s=>s.section_id===state.section))state.section=state.sections[0]?.section_id||'';
  sel.value=state.section;state.day=1;renderDays();message(`공개 Chunk ${state.catalog.length}개 · 발화 문장 ${state.catalog.reduce((sum,c)=>sum+buildQueue([c]).length,0)}개 · ${state.seedStatus}`);
  await updateCourseLessons();
+ void window.saywardSpeedProgress?.loadFocus();
 }
 async function updateCourseLessons(){const a=login();if(!a)return;state.course=$('sw729Course').value;const table=state.course==='my'?'sayward_my_lesson_items':'sayward_course_items';let query=a.client.from(table).select('lesson_no').eq('owner_user_id',a.uid).eq('section','chunks');if(state.course!=='my')query=query.eq('course',state.course);const {data,error}=await query.order('lesson_no',{ascending:true}).limit(2000);
  if(error){message('수업 목록 조회 실패: '+error.message);return;}
  const nums=[...new Set((data||[]).map(x=>x.lesson_no))].sort((a,b)=>a-b);$('sw729Lesson').innerHTML=nums.map(n=>`<option value="${n}">DAY ${n}</option>`).join('');state.lesson=nums[0]||1;
+ void updateCourseRoundStats();
+}
+async function updateCourseRoundStats(){
+ const course=$('sw729Course')?.value,n=Number($('sw729Lesson')?.value),box=$('sw735CourseStats');if(!box||!course||!n)return;
+ const k=`course:${course}:${n}`;box.textContent='기존 수업 DAY 반복 기록 조회 중…';
+ try{const count=await window.saywardSpeedProgress.roundSummary(k);if(k===`course:${$('sw729Course').value}:${$('sw729Lesson').value}`)box.textContent=`${course==='my'?'MY수업':course.toUpperCase()} DAY ${n} · 오늘 ${count.today}회 / 누적 ${count.total}회 완주 (자동채점 아님)`}
+ catch(e){box.textContent='반복 기록 조회 실패 · '+e.message}
 }
 async function nextCourseDay(course,currentLesson){
  const sel=$('sw729Course'),lesson=$('sw729Lesson');
@@ -120,21 +156,24 @@ async function startCourseSpeed(){const a=login();if(!a){message('먼저 로그�
  const {data,error}=await q;if(error){message('수업 데이터 조회 실패: '+error.message);return;}
  const tasks=[];let skipped=0;
  for(const r of data||[]){const c=r.content||{},pattern=c.pattern||'';let all=Array.isArray(c.examples)?c.examples:[];if(!all.length)all=[{en:c.example,ko:c.exampleKo}];
- for(const e of all){const en=e?.en||c.example,ko=e?.ko||c.exampleKo;if(en&&ko&&en.trim()&&ko.trim())tasks.push({ko,en,pattern,meaning:c.ko||'',chunk_key:c.patternId||''});else skipped++;}}
+ for(const e of all){const en=e?.en||c.example,ko=e?.ko||c.exampleKo;if(en&&ko&&en.trim()&&ko.trim())tasks.push({ko,en,pattern,meaning:c.ko||'',chunk_key:c.patternId||c.pattern_id||'',pattern_id:c.patternId||c.pattern_id||''});else skipped++;}}
  if(!tasks.length){message('이 DAY에는 한국어 번역이 있는 문장이 없습니다. 원문 수업의 문장 번역을 보완해야 합니다.');return;}
  stopListening();window.saywardSpeedEngine?.startQueue(tasks,`${course==='my'?'MY수업':course.toUpperCase()} DAY ${n}`,{
-  onNextDay:()=>nextCourseDay(course,n)
+  onNextDay:()=>nextCourseDay(course,n),dayKey:`course:${course}:${n}`,sourceType:'course'
 });
  message(`${tasks.length}문장 Speed 발화 시작 · 번역 누락 ${skipped}문장 제외 · 기존 원본을 변경하지 않았습니다.`);
 }
 $('sw729Section')?.addEventListener('change',e=>{stopListening();state.section=e.target.value;state.day=1;renderDays()});
 $('sw729Course')?.addEventListener('change',()=>{updateCourseLessons().catch(e=>message(e.message))});
+$('sw729Lesson')?.addEventListener('change',()=>{void updateCourseRoundStats()});
+$('sw735FocusSpeed')?.addEventListener('click',()=>{void window.saywardSpeedProgress?.startFocusQueue()});
+window.addEventListener('sayward-speed-round-saved',()=>{if(state.section)renderDetail();void updateCourseRoundStats()});
 $('sw729CourseSpeed')?.addEventListener('click',()=>startCourseSpeed().catch(e=>message(e.message)));
 $('sw726HomeOpen')?.addEventListener('click',()=>setTimeout(loadCards,80));
 $('fluencyDrawer726')?.addEventListener('click',()=>setTimeout(loadCards,80));
 // A modal opened by other code should also load the cards.
 const modal=$('sw726Modal');if(modal){new MutationObserver(()=>{if(!modal.hidden&&!state.listening)loadCards().catch(e=>message(e.message));else if(modal.hidden)stopListening()}).observe(modal,{attributes:true,attributeFilter:['hidden']});}
-window.saywardFluencyCards={reload:loadCards,openDaySelector(){
+window.saywardFluencyCards={reload:loadCards,nextFromStandaloneSpeed,openDaySelector(){
  const section=$('sw729Section');if(!section)return false;
  section.scrollIntoView({behavior:'smooth',block:'center'});
  section.focus({preventScroll:true});

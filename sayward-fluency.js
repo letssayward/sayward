@@ -115,7 +115,7 @@ async function load(){
  if(currentUser&&currentUser!==a.uid){catalog=[];attempts=[];current=null;}currentUser=a.uid;
  status.textContent='공식 DB에서 Chunk와 학습 기록을 불러오는 중입니다…';
  const [c,h]=await Promise.all([
- a.client.from('sayward_fluency_catalog').select('chunk_key,source_item_id,pattern,meaning_ko,example_en,example_ko,transfer_en,transfer_ko,priority').eq('owner_user_id',a.uid).eq('enabled',true).order('priority',{ascending:true}).order('chunk_key',{ascending:true}),
+ a.client.from('sayward_fluency_catalog').select('chunk_key,source_item_id,source_pattern_id,pattern,meaning_ko,example_en,example_ko,transfer_en,transfer_ko,priority').eq('owner_user_id',a.uid).eq('enabled',true).order('priority',{ascending:true}).order('chunk_key',{ascending:true}),
  a.client.from('sayward_fluency_attempts').select('attempt_id,chunk_key,stage,rating,response_ms,created_at').eq('user_id',a.uid).order('created_at',{ascending:false}).limit(1200)
  ]);
  if(c.error||h.error){status.textContent='학습 DB 연결 실패: '+(c.error||h.error).message;lesson.innerHTML='<div class="sw726Card">네트워크 또는 DB 권한을 확인해 주세요.</div>';return;}
@@ -124,7 +124,167 @@ async function load(){
 
 /* Speed speaking is a separate exercise mode. It never writes guessed scores. */
 const speedUI={overlay:$('sw727Overlay'),pos:$('sw727Position'),phase:$('sw727Phase'),bar:$('sw727BarFill'),ko:$('sw727Korean'),count:$('sw727Count'),answer:$('sw727English'),chunk:$('sw727Chunk'),notice:$('sw727Notice')};
-const speed={active:false,paused:false,phase:'idle',items:[],index:0,time:4,remaining:4,deadline:0,remainingMs:0,interval:null,timeout:null,token:0,voiceTimer:null,mode:'today',picked:new Set(),round:1,repeatTotal:3,nextDayHandler:null,nextDayBusy:false};
+const speed={active:false,paused:false,phase:'idle',items:[],index:0,time:4,remaining:4,deadline:0,remainingMs:0,interval:null,timeout:null,token:0,voiceTimer:null,mode:'today',picked:new Set(),round:1,repeatTotal:3,nextDayHandler:null,nextDayBusy:false,dayKey:'',sourceType:'mixed',sourceLabel:'',sessionId:null,roundWrites:new Set()};
+// Shared Speed completion log and focused sentence bridge (v7.0.35).
+const speedFocus={sentences:new Map(),patterns:new Set(),loaded:false,request:0};
+const speedIdentity=()=>{const a=auth();return a?{client:a.client,uid:a.uid}:null};
+const focusKey=it=>{
+ const normalized=(String(it?.en||'').trim().toLowerCase().replace(/\s+/g,' ')+'\u241f'+String(it?.ko||'').trim().replace(/\s+/g,' '));
+ let h=2166136261;for(let i=0;i<normalized.length;i++){h^=normalized.charCodeAt(i);h=Math.imul(h,16777619)}
+ return 'v1:'+((h>>>0).toString(16).padStart(8,'0'))+':'+normalized.length;
+};
+const speedNewSession=()=>{
+ try{return crypto.randomUUID()}catch(_){return '00000000-0000-4000-8000-'+Array.from({length:12},()=>Math.floor(Math.random()*16).toString(16)).join('')}
+};
+const speedStatus=t=>{const x=$('sw735SaveStatus');if(x)x.textContent=t};
+async function speedRoundStats(dayKey){
+ const a=speedIdentity();if(!a||!dayKey)return null;
+ const {count,error}=await a.client.from('sayward_speed_day_rounds').select('session_id',{count:'exact',head:true}).eq('user_id',a.uid).eq('day_key',dayKey);
+ if(error)throw error;return count||0;
+}
+async function speedRoundSummary(dayKey){
+ const a=speedIdentity();if(!a||!dayKey)return {total:0,today:0};
+ const date=localDate();const since=new Date(`${date}T00:00:00+09:00`).toISOString();
+ const [all,today]=await Promise.all([
+  a.client.from('sayward_speed_day_rounds').select('session_id',{count:'exact',head:true}).eq('user_id',a.uid).eq('day_key',dayKey),
+  a.client.from('sayward_speed_day_rounds').select('session_id',{count:'exact',head:true}).eq('user_id',a.uid).eq('day_key',dayKey).gte('completed_at',since)
+ ]);
+ if(all.error||today.error)throw all.error||today.error;
+ return {total:all.count||0,today:today.count||0};
+}
+async function speedStatsRefresh(dayKey){
+ const anchor=$('sw735RoundStats');if(!anchor||!dayKey)return;
+ anchor.textContent='반복 기록 확인 중…';
+ try{const n=await speedRoundSummary(dayKey);if(speed.dayKey===dayKey)anchor.textContent=`오늘 ${n.today}회 · 누적 완주 ${n.total}회 · 이번 세션 목표 ${speed.repeatTotal}회`}
+ catch(e){if(speed.dayKey===dayKey)anchor.textContent='반복 기록 조회 오류 · '+String(e.message||e).slice(0,90)}
+}
+async function speedLogRound(roundNo){
+ const a=speedIdentity(),dayKey=speed.dayKey,sessionId=speed.sessionId;
+ if(!a||!sessionId||!dayKey){speedStatus('로그인이 필요하여 반복 횟수를 저장하지 못했습니다.');return}
+ const itemKey=`${sessionId}:${roundNo}`;
+ if(speed.roundWrites.has(itemKey))return;
+ speed.roundWrites.add(itemKey);
+ const payload={user_id:a.uid,session_id:sessionId,round_no:roundNo,day_key:dayKey,source_label:speed.sourceLabel||'Speed 발화',source_type:speed.sourceType,question_count:speed.items.length,planned_rounds:speed.repeatTotal};
+ try{
+  const {error}=await a.client.from('sayward_speed_day_rounds').upsert(payload,{onConflict:'user_id,session_id,round_no'});
+  if(error)throw error;
+  speedStatus(`반복 ${roundNo}회차 DB 저장 완료 · 시간 경과에 따른 완주 기록(실제 발화 채점 아님)`);
+  window.dispatchEvent(new CustomEvent('sayward-speed-round-saved',{detail:{dayKey}}));
+  if(speed.dayKey===dayKey)void speedStatsRefresh(dayKey);
+ }catch(e){speed.roundWrites.delete(itemKey);speedStatus(`반복 ${roundNo}회 기록 실패: ${String(e.message||e).slice(0,90)} · 다시 실행해 재시도할 수 있습니다.`)}
+}
+async function speedLoadFocus(){
+ const a=speedIdentity();if(!a)return;
+ const serial=++speedFocus.request;
+ const [rows,patterns]=await Promise.all([
+  a.client.from('sayward_speed_focus_sentences').select('sentence_key,source_type,day_key,chunk_key,pattern_id,pattern_text,prompt_ko,reference_en,active').eq('user_id',a.uid).eq('active',true).limit(1500),
+  a.client.from('sayward_focus_patterns').select('pattern_id,active').eq('user_id',a.uid).eq('active',true).limit(1500)
+ ]);
+ if(serial!==speedFocus.request)return;
+ if(rows.error||patterns.error){speedStatus('기존 집중학습 조회 실패: '+(rows.error||patterns.error).message);return}
+ speedFocus.sentences=new Map((rows.data||[]).map(x=>[x.sentence_key,x]));
+ speedFocus.patterns=new Set((patterns.data||[]).map(x=>x.pattern_id));speedFocus.loaded=true;
+ speedFocusButtonsRefresh();
+ const count=$('sw735FocusHubStatus');if(count)count.textContent=`기존 집중 패턴 ${speedFocus.patterns.size}개 · 문장 집중 ${speedFocus.sentences.size}개 · 선택하여 Speed 연습`;
+}
+function speedFocusButtonsRefresh(){
+ const it=speed.items[speed.index],b=$('sw735FocusSentence'),p=$('sw735FocusPattern'),note=$('sw735FocusStatus');
+ if(!it||!b||!p)return;
+ const focused=speedFocus.sentences.has(focusKey(it));
+ const patternFocused=!!it.pattern_id&&speedFocus.patterns.has(it.pattern_id);
+ b.textContent=focused?'🎯 이 문장 집중 해제':'🎯 이 문장 집중 등록';b.setAttribute('aria-pressed',String(focused));
+ p.hidden=!it.pattern_id;p.disabled=!it.pattern_id;p.textContent=patternFocused?'🎯 패턴 집중 해제':'🎯 이 패턴 집중 등록';p.setAttribute('aria-pressed',String(patternFocused));
+ if(note)note.textContent=patternFocused?'기존 집중학습 패턴입니다.':'';
+}
+async function speedToggleSentence(){
+ const a=speedIdentity(),it=speed.items[speed.index],b=$('sw735FocusSentence');if(!a||!it||!b){speedStatus('먼저 로그인해 주세요.');return}
+ const key=focusKey(it),exists=speedFocus.sentences.has(key);b.disabled=true;
+ try{
+  const data={user_id:a.uid,sentence_key:key,source_type:speed.sourceType||'speed',day_key:speed.dayKey||null,chunk_key:it.chunk_key||null,pattern_id:it.pattern_id||null,pattern_text:it.pattern||null,prompt_ko:it.ko,reference_en:it.en,active:!exists,updated_at:new Date().toISOString()};
+  const {error}=await a.client.from('sayward_speed_focus_sentences').upsert(data,{onConflict:'user_id,sentence_key'});
+  if(error)throw error;
+  if(exists)speedFocus.sentences.delete(key);else speedFocus.sentences.set(key,data);
+  speedStatus(exists?'집중 문장 등록을 해제했습니다.':'이 문장을 집중학습에 등록했습니다.');speedFocusButtonsRefresh();void speedLoadFocus();
+ }catch(e){speedStatus('집중 문장 저장 실패: '+String(e.message||e).slice(0,110))}
+ finally{b.disabled=false}
+}
+async function speedTogglePattern(){
+ const it=speed.items[speed.index],pid=it?.pattern_id,b=$('sw735FocusPattern');if(!pid||!b)return;
+ const focused=speedFocus.patterns.has(pid);b.disabled=true;
+ try{
+  await window.saywardAuth.setFocusPattern(pid,!focused);
+  if(focused)speedFocus.patterns.delete(pid);else speedFocus.patterns.add(pid);
+  speedStatus(focused?'기존 집중학습 패턴을 해제했습니다.':'기존 SAYWARD 집중학습 패턴으로 등록했습니다.');speedFocusButtonsRefresh();void speedLoadFocus();
+ }catch(e){speedStatus('패턴 집중 등록 실패: '+String(e.message||e).slice(0,110))}
+ finally{b.disabled=false}
+}
+async function speedStartFocusQueue(){
+ const a=speedIdentity();if(!a){speedStatus('로그인해 주세요.');return false}
+ await speedLoadFocus();
+ const pids=[...speedFocus.patterns];const tasks=[];
+ if(pids.length){
+  for(let i=0;i<pids.length;i+=100){
+   const {data,error}=await a.client.from('sayward_patterns').select('pattern_id,canonical_pattern,pattern_ko,example_en,example_ko').in('pattern_id',pids.slice(i,i+100)).limit(120);
+   if(error){speedStatus('집중 패턴 문장 조회 실패: '+error.message);return false}
+   for(const row of data||[])if(row.example_en&&row.example_ko)tasks.push({ko:row.example_ko,en:row.example_en,pattern:row.canonical_pattern,meaning:row.pattern_ko,pattern_id:row.pattern_id});
+  }
+ }
+ for(const s of speedFocus.sentences.values())tasks.push({ko:s.prompt_ko,en:s.reference_en,pattern:s.pattern_text||'',pattern_id:s.pattern_id||'',chunk_key:s.chunk_key||''});
+ const seen=new Set(),distinct=tasks.filter(it=>{const k=focusKey(it);if(seen.has(k))return false;seen.add(k);return true});
+ if(!distinct.length){speedStatus('집중학습에 등록된 발화 문장이 없습니다.');return false}
+ const ok=window.saywardSpeedEngine?.startQueue(distinct,'집중학습 문장',{dayKey:'focus:all',sourceType:'focus'});
+ if(ok)speedStatus(`집중학습 ${distinct.length}문장 준비 · 기존 패턴과 Speed에서 등록한 문장을 함께 불러왔습니다.`);
+ return !!ok;
+}
+$('sw735FocusSentence')?.addEventListener('click',()=>{void speedToggleSentence()});
+$('sw735FocusPattern')?.addEventListener('click',()=>{void speedTogglePattern()});
+window.saywardSpeedProgress={loadFocus:speedLoadFocus,startFocusQueue:speedStartFocusQueue,roundStats:speedRoundStats,roundSummary:speedRoundSummary};
+// v7.0.34: Keep the display awake during actual Speed Speaking playback.
+// The Screen Wake Lock API requires HTTPS and browser/OS support. If unavailable,
+// don't imply success: the user will get a visible fallback notice.
+let speedWakeSentinel=null;
+let speedWakePending=false;
+let speedWakeEpoch=0;
+function speedWakeNotice(message){
+ const n=$('sw734WakeStatus');
+ if(n){n.textContent=message;n.hidden=false;}
+}
+function speedWakeRelease(){
+ ++speedWakeEpoch;
+ const lock=speedWakeSentinel;
+ speedWakeSentinel=null;
+ if(lock){try{lock.release().catch(()=>{})}catch(_){}}
+ const n=$('sw734WakeStatus');
+ if(n)n.hidden=true;
+}
+async function speedWakeAcquire(){
+ if(!speed.active||speed.paused||document.hidden||speed.phase==='finished')return;
+ if(speedWakeSentinel||speedWakePending)return;
+ if(!window.isSecureContext||!('wakeLock' in navigator)||!navigator.wakeLock?.request){
+  speedWakeNotice('화면 켜짐 유지 미지원 · 휴대전화 화면 꺼짐 시간을 늘려주세요.');
+  return;
+ }
+ const epoch=speedWakeEpoch;
+ speedWakePending=true;
+ try{
+  const lock=await navigator.wakeLock.request('screen');
+  if(epoch!==speedWakeEpoch||!speed.active||speed.paused||document.hidden||speed.phase==='finished'){
+   try{await lock.release()}catch(_){}
+   return;
+  }
+  speedWakeSentinel=lock;
+  speedWakeNotice('화면 켜짐 유지 중');
+  lock.addEventListener('release',()=>{
+   if(speedWakeSentinel!==lock)return;
+   speedWakeSentinel=null;
+   if(speed.active&&!speed.paused&&!document.hidden){
+    speedWakeNotice('화면 켜짐 유지 해제됨 · 화면을 터치해 다시 시도하세요.');
+   }
+  });
+ }catch(e){
+  if(epoch===speedWakeEpoch)speedWakeNotice('화면 켜짐 유지 불가 · 기기 절전 설정을 확인하세요.');
+ }finally{speedWakePending=false}
+}
 const speedClear=()=>{if(speed.interval!==null)clearInterval(speed.interval);if(speed.timeout!==null)clearTimeout(speed.timeout);if(speed.voiceTimer!==null)clearTimeout(speed.voiceTimer);speed.interval=null;speed.timeout=null;speed.voiceTimer=null;};
 function speedStopVoice(){try{window.speechSynthesis?.cancel()}catch(_){} }
 const speedStore=()=>{try{localStorage.setItem('sw727-duration',$('sw727Duration').value);localStorage.setItem('sw727-reveal',$('sw727RevealDuration').value);localStorage.setItem('sw727-voice',$('sw727Voice').checked?'1':'0');localStorage.setItem('sw730-repeat',$('sw730Repeat').value)}catch(_){}};
@@ -135,6 +295,7 @@ function speedRefreshUI(){
  speedUI.ko.textContent=it.ko;
  speedUI.chunk.innerHTML=`<strong>${escapeHTML(it.pattern)}</strong>${it.meaning?`<span>·</span><em>${escapeHTML(it.meaning)}</em>`:''}`;
  speedUI.answer.textContent=it.en;
+ speedFocusButtonsRefresh();
  speedUI.answer.hidden=speed.phase!=='answer';
  speedUI.count.hidden=speed.phase==='answer';
  const state={idle:'시작 준비',prompt:'지금 말하세요',answer:'정답 확인',paused:'일시정지',finished:'훈련 완료'};
@@ -146,7 +307,7 @@ function speedRefreshUI(){
  if(n){
    // The standalone Speed entry has no DAY callback. Never hide navigation on completion.
    n.hidden=speed.phase!=='finished';
-   n.textContent=typeof speed.nextDayHandler==='function'?'다음 DAY →':'DAY 선택 →';
+   n.textContent='다음 DAY →';
    n.disabled=!!speed.nextDayBusy;
  }
  const skip=$('sw727Skip');if(skip)skip.hidden=speed.phase==='finished';
@@ -160,8 +321,8 @@ function speedBuild(){
  // Original and a different situation for every chosen pattern.
  const tasks=[];
  speedPool().forEach(c=>{
-   if(c.example_ko&&c.example_en)tasks.push({ko:c.example_ko,en:c.example_en,pattern:c.pattern,meaning:c.meaning_ko||'',chunk_key:c.chunk_key});
-   if(c.transfer_ko&&c.transfer_en&&c.transfer_en.trim()!==c.example_en.trim())tasks.push({ko:c.transfer_ko,en:c.transfer_en,pattern:c.pattern,meaning:c.meaning_ko||'',chunk_key:c.chunk_key});
+   if(c.example_ko&&c.example_en)tasks.push({ko:c.example_ko,en:c.example_en,pattern:c.pattern,meaning:c.meaning_ko||'',chunk_key:c.chunk_key,pattern_id:c.source_pattern_id||''});
+   if(c.transfer_ko&&c.transfer_en&&c.transfer_en.trim()!==c.example_en.trim())tasks.push({ko:c.transfer_ko,en:c.transfer_en,pattern:c.pattern,meaning:c.meaning_ko||'',chunk_key:c.chunk_key,pattern_id:c.source_pattern_id||''});
  });
  return tasks;
 }
@@ -171,7 +332,7 @@ function speedPickerUpdate(){
  const filtered=catalog.filter(c=>(c.pattern+' '+(c.meaning_ko||'')).toLowerCase().includes(search));
  const selected=speed.mode==='today'?new Set(selection.map(x=>x.chunk_key)):speed.mode==='all'?new Set(catalog.map(x=>x.chunk_key)):speed.picked;
  $('sw728PickList').innerHTML=filtered.map(c=>`<label class="sw728PickItem"><input type="checkbox" data-pick="${escapeHTML(c.chunk_key)}" ${selected.has(c.chunk_key)?'checked':''} ${speed.mode!=='custom'?'disabled':''}><div><b>${escapeHTML(c.pattern)}</b><small>${escapeHTML(c.meaning_ko||'뜻 미등록')}</small></div></label>`).join('')||'<p>검색 결과가 없습니다.</p>';
- $('sw728PickedSummary').textContent=`선택 ${selected.size}개 · 문장 최대 ${selected.size*2}개`;
+ $('sw728PickedSummary').textContent=`선택 ${selected.size}개 · 문장 원문·응용 ${selected.size}개 이상`;
  $('sw728PickCount').textContent=speed.mode==='today'?'오늘 학습':speed.mode==='all'?'전체':`${speed.picked.size}개 선택`;
  $('sw728PickList').querySelectorAll('[data-pick]').forEach(x=>x.addEventListener('change',()=>{
    if(x.checked)speed.picked.add(x.dataset.pick);else speed.picked.delete(x.dataset.pick);
@@ -186,7 +347,7 @@ function speedPickerClose(){$('sw728Picker').hidden=true;$('sw728PickOpen').setA
 function speedApply(){
  if(speed.mode==='custom'&&!speed.picked.size){$('sw728PickedSummary').textContent='패턴을 한 개 이상 선택해 주세요.';return;}
  const tasks=speedBuild();if(!tasks.length){$('sw728PickedSummary').textContent='연습할 문장이 없습니다.';return;}
- speedStop();speed.items=tasks;speed.index=0;speed.round=1;speed.repeatTotal=Number($('sw730Repeat').value)||3;speed.nextDayHandler=null;speed.phase='idle';speedUI.count.textContent=$('sw727Duration').value;speedRefreshUI();speedPickerClose();
+ speedStop();speed.items=tasks;speed.index=0;speed.round=1;speed.repeatTotal=Number($('sw730Repeat').value)||3;speed.nextDayHandler=null;speed.dayKey=`mixed:${speed.mode}`;speed.sourceType='mixed';speed.sourceLabel=`스피드 발화 ${speed.mode}`;speed.phase='idle';void speedStatsRefresh(speed.dayKey);speedUI.count.textContent=$('sw727Duration').value;speedRefreshUI();speedPickerClose();
  try{localStorage.setItem('sw728-mode',speed.mode);localStorage.setItem('sw728-picks',JSON.stringify([...speed.picked]))}catch(_){}
 }
 function speedOpen(){
@@ -195,12 +356,12 @@ function speedOpen(){
  speedStop();try{speed.mode=localStorage.getItem('sw728-mode')||'today';speed.picked=new Set(JSON.parse(localStorage.getItem('sw728-picks')||'[]'))}catch(_){speed.mode='today';speed.picked=new Set()}speed.items=speedBuild();if(!speed.items.length){status.textContent='연습할 한국어/영어 문장이 없습니다.';return;}
  try{$('sw727Duration').value=localStorage.getItem('sw727-duration')||'4';$('sw727RevealDuration').value=localStorage.getItem('sw727-reveal')||'3';$('sw727Voice').checked=localStorage.getItem('sw727-voice')==='1'}catch(_){}
  try{$('sw730Repeat').value=localStorage.getItem('sw730-repeat')||'3'}catch(_){}
- speed.index=0;speed.round=1;speed.repeatTotal=Number($('sw730Repeat').value)||3;speed.nextDayHandler=null;speed.phase='idle';speedUI.overlay.hidden=false;speedRefreshUI();speedPickerUpdate();speedUI.count.textContent=$('sw727Duration').value;document.body.style.overflow='hidden';
+ speed.index=0;speed.round=1;speed.repeatTotal=Number($('sw730Repeat').value)||3;speed.nextDayHandler=null;speed.dayKey=`mixed:${speed.mode}`;speed.sourceType='mixed';speed.sourceLabel=`스피드 발화 ${speed.mode}`;speed.phase='idle';speedUI.overlay.hidden=false;void speedStatsRefresh(speed.dayKey);void speedLoadFocus();speedRefreshUI();speedPickerUpdate();speedUI.count.textContent=$('sw727Duration').value;document.body.style.overflow='hidden';
 }
-function speedStop(){speed.token++;speedClear();speedStopVoice();speed.active=false;speed.paused=false;speed.phase='idle';}
+function speedStop(){speedWakeRelease();speed.token++;speedClear();speedStopVoice();speed.active=false;speed.paused=false;speed.phase='idle';}
 function speedClose(){speedStop();speed.nextDayHandler=null;speedPickerClose();speedUI.overlay.hidden=true;document.body.style.overflow=opened?'hidden':'';}
 function speedStart(){
- speedStop();speed.index=0;speed.round=1;speed.repeatTotal=Number($('sw730Repeat').value)||3;speed.active=true;speedStore();speedPrompt();
+ speedStop();speed.index=0;speed.round=1;speed.sessionId=speedNewSession();speed.roundWrites=new Set();speed.repeatTotal=Number($('sw730Repeat').value)||3;speed.active=true;speedStore();speedPrompt();void speedWakeAcquire();
 }
 function speedPrompt(){
  if(!speed.active)return;
@@ -244,11 +405,12 @@ function speedNext(){
  if(!speed.items.length)return;
  speed.token++;speedClear();speedStopVoice();
  if(speed.index+1>=speed.items.length){
+   void speedLogRound(speed.round);
    if(speed.round<speed.repeatTotal){
      speed.round++;speed.index=0;speed.active=true;speed.phase='prompt';speed.paused=false;
      speed.remainingMs=Number($('sw727Duration').value)*1000;speedRefreshUI();speedTickStart();return;
    }
-   speed.active=false;speed.paused=false;speed.phase='finished';speedRefreshUI();
+   speed.active=false;speed.paused=false;speed.phase='finished';speedWakeRelease();speedRefreshUI();
    speedUI.pos.textContent=`반복 ${speed.repeatTotal} / ${speed.repeatTotal} · 전체 ${speed.items.length*speed.repeatTotal}문장 완료`;
    speedUI.ko.textContent='연속 발화 훈련 완료!';speedUI.count.hidden=false;speedUI.count.textContent='✓';speedUI.answer.hidden=true;
    speedUI.chunk.textContent=`${speed.items.length}문장 × ${speed.repeatTotal}회 반복 완료 · 다음 DAY로 이동하거나 다시 시작할 수 있습니다.`;
@@ -262,9 +424,10 @@ function speedPause(){
  if(!speed.paused){
    if(speed.phase==='prompt')speed.remainingMs=Math.max(0,speed.deadline-performance.now());
    if(speed.phase==='answer'&&!$('sw727Voice').checked)speed.remainingMs=Math.max(0,speed.deadline-performance.now());
-   speed.token++;speedClear();speedStopVoice();speed.paused=true;speedUI.phase.textContent='일시정지';$('sw727Pause').textContent='▶ 계속';
+   speed.token++;speedClear();speedStopVoice();speed.paused=true;speedWakeRelease();speedUI.phase.textContent='일시정지';$('sw727Pause').textContent='▶ 계속';
  }else{
    speed.paused=false;speed.token++;speedRefreshUI();
+   void speedWakeAcquire();
    if(speed.phase==='prompt')speedTickStart();else if(speed.phase==='answer')speedAnswerSchedule();
  }
 }
@@ -279,8 +442,8 @@ $('sw727SpeedOpen')?.addEventListener('click',speedOpen);
 $('sw727Exit')?.addEventListener('click',speedClose);
 $('sw727Start')?.addEventListener('click',speedStart);
 $('sw727Pause')?.addEventListener('click',speedPause);
-$('sw727Reveal')?.addEventListener('click',()=>{if(!speed.active){speed.active=true;speed.phase='prompt'}speedReveal()});
-$('sw727Skip')?.addEventListener('click',()=>{if(speed.phase==='finished')return;if(!speed.active){speed.active=true;speed.index=0;speedPrompt();return;}speedNext()});
+$('sw727Reveal')?.addEventListener('click',()=>{if(!speed.active){speed.active=true;speed.phase='prompt';void speedWakeAcquire()}speedReveal()});
+$('sw727Skip')?.addEventListener('click',()=>{if(speed.phase==='finished')return;if(!speed.active){speed.active=true;speed.index=0;speedPrompt();void speedWakeAcquire();return;}speedNext()});
 ['sw727Duration','sw727RevealDuration','sw727Voice','sw730Repeat'].forEach(id=>$(id)?.addEventListener('change',()=>{
   speedStore();
   if(id==='sw730Repeat'){
@@ -302,21 +465,28 @@ $('sw730NextDay')?.addEventListener('click',async()=>{
        speedUI.notice.textContent='이어지는 공개 DAY가 없습니다. DAY 목록에서 다른 학습을 선택할 수 있습니다.';
      }
    }else{
-     // The standalone Today/All/Custom drill has no unique current DAY.
-     // Return to the SECTION–DAY selector instead of guessing a next DAY.
-     speedClose();
-     const opened=window.saywardFluencyCards?.openDaySelector?.();
-     if(!opened){
-       const section=document.getElementById('sw729Section');
-       section?.scrollIntoView({behavior:'smooth',block:'center'});
-       section?.focus({preventScroll:true});
+     // Standalone Today/All/Custom practice: resolve the next published DAY
+     // from the first matched Chunk and open it directly in the same engine.
+     const moved=await window.saywardFluencyCards?.nextFromStandaloneSpeed?.(speed.items);
+     if(!moved){
+       speed.phase='finished';speedRefreshUI();
+       speedUI.phase.textContent='다음 DAY 없음';
+       speedUI.notice.textContent='이어서 학습할 공개 DAY가 없습니다.';
      }
    }
  }catch(e){speed.phase='finished';speedRefreshUI();speedUI.phase.textContent='DAY 이동 오류';speedUI.notice.textContent=String(e?.message||e);}
  finally{speed.nextDayBusy=false;$('sw730NextDay').disabled=false;}
 });
 // A backgrounded Android PWA must never silently skip through exercises.
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&speed.active&&!speed.paused)speedPause()});
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){if(speed.active&&!speed.paused)speedPause();speedWakeRelease();}
+ // Backgrounding pauses the drill; resuming explicitly with ▶ re-acquires the lock.
+});
+window.addEventListener('pagehide',speedWakeRelease);
+// Some devices revoke wake locks on low power, calls below retry after a real user interaction.
+speedUI.overlay?.addEventListener('pointerdown',()=>{
+ if(speed.active&&!speed.paused&&!speedWakeSentinel)void speedWakeAcquire();
+});
 
 
 // One reusable runtime for every SAYWARD course adapter. Do not instantiate a second timer.
@@ -324,10 +494,11 @@ window.saywardSpeedEngine={
  startQueue(items,sourceLabel='선택한 학습',options={}){
   if(!Array.isArray(items)||!items.length) return false;
   const valid=items.filter(x=>typeof x.ko==='string'&&x.ko.trim()&&typeof x.en==='string'&&x.en.trim())
-    .map(x=>({ko:x.ko.trim(),en:x.en.trim(),pattern:x.pattern||'',meaning:x.meaning||'',chunk_key:x.chunk_key||''}));
+    .map(x=>({ko:x.ko.trim(),en:x.en.trim(),pattern:x.pattern||'',meaning:x.meaning||'',chunk_key:x.chunk_key||'',pattern_id:x.pattern_id||''}));
   if(!valid.length) return false;
   speedStop();speed.items=valid;speed.index=0;speed.round=1;speed.phase='idle';speed.active=false;speed.paused=false;
   speed.nextDayHandler=typeof options?.onNextDay==='function'?options.onNextDay:null;
+  speed.dayKey=String(options?.dayKey||`mixed:${sourceLabel}`).slice(0,160);speed.sourceType=String(options?.sourceType||'mixed').slice(0,40);speed.sourceLabel=String(sourceLabel).slice(0,130);speed.sessionId=null;speed.roundWrites=new Set();
   try{$('sw727Duration').value=localStorage.getItem('sw727-duration')||'4';
       $('sw727RevealDuration').value=localStorage.getItem('sw727-reveal')||'3';
       $('sw727Voice').checked=localStorage.getItem('sw727-voice')==='1';
@@ -338,7 +509,7 @@ window.saywardSpeedEngine={
   speedPickerClose();
   const heading=document.querySelector('.sw727Head b');if(heading)heading.textContent='⚡ '+sourceLabel;
   speedRefreshUI();speedUI.count.textContent=$('sw727Duration').value;
-  document.body.style.overflow='hidden';return true;
+  document.body.style.overflow='hidden';void speedStatsRefresh(speed.dayKey);void speedLoadFocus();return true;
  },
  close(){speedClose()},
  getActive(){return speed.active},
