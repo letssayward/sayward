@@ -121,8 +121,120 @@ async function load(){
  if(c.error||h.error){status.textContent='학습 DB 연결 실패: '+(c.error||h.error).message;lesson.innerHTML='<div class="sw726Card">네트워크 또는 DB 권한을 확인해 주세요.</div>';return;}
  catalog=c.data||[];attempts=h.data||[];makeSelection();renderStats();setCurrent(selection[0]||catalog[0]);
 }
+
+/* Speed speaking is a separate exercise mode. It never writes guessed scores. */
+const speedUI={overlay:$('sw727Overlay'),pos:$('sw727Position'),phase:$('sw727Phase'),bar:$('sw727BarFill'),ko:$('sw727Korean'),count:$('sw727Count'),answer:$('sw727English'),chunk:$('sw727Chunk'),notice:$('sw727Notice')};
+const speed={active:false,paused:false,phase:'idle',items:[],index:0,time:4,remaining:4,deadline:0,remainingMs:0,interval:null,timeout:null,token:0,voiceTimer:null};
+const speedClear=()=>{if(speed.interval!==null)clearInterval(speed.interval);if(speed.timeout!==null)clearTimeout(speed.timeout);if(speed.voiceTimer!==null)clearTimeout(speed.voiceTimer);speed.interval=null;speed.timeout=null;speed.voiceTimer=null;};
+function speedStopVoice(){try{window.speechSynthesis?.cancel()}catch(_){} }
+const speedStore=()=>{try{localStorage.setItem('sw727-duration',$('sw727Duration').value);localStorage.setItem('sw727-reveal',$('sw727RevealDuration').value);localStorage.setItem('sw727-voice',$('sw727Voice').checked?'1':'0')}catch(_){}};
+function speedRefreshUI(){
+ const it=speed.items[speed.index];if(!it)return;
+ speedUI.pos.textContent=`${speed.index+1} / ${speed.items.length}`;
+ speedUI.bar.style.width=`${(speed.index/speed.items.length)*100}%`;
+ speedUI.ko.textContent=it.ko;
+ speedUI.chunk.textContent=it.pattern;
+ speedUI.answer.textContent=it.en;
+ speedUI.answer.hidden=speed.phase!=='answer';
+ speedUI.count.hidden=speed.phase==='answer';
+ const state={idle:'시작 준비',prompt:'지금 말하세요',answer:'정답 확인',paused:'일시정지',finished:'훈련 완료'};
+ speedUI.phase.textContent=state[speed.phase]||'준비';
+ $('sw727Start').textContent=speed.phase==='finished'?'↻ 처음부터':'▶ 처음부터';
+ $('sw727Pause').disabled=!(speed.phase==='prompt'||speed.phase==='answer'||speed.paused);
+ $('sw727Pause').textContent=speed.paused?'▶ 계속':'⏸ 일시정지';
+}
+function speedBuild(){
+ // Original + transferred sentence from existing DB. Every exercise is grounded in an actual catalog entry.
+ const pool=(selection.length?selection:catalog.slice(0,3));
+ const tasks=[];
+ pool.slice(0,6).forEach(c=>{
+   if(c.example_ko&&c.example_en)tasks.push({ko:c.example_ko,en:c.example_en,pattern:c.pattern});
+   if(c.transfer_ko&&c.transfer_en&&c.transfer_en.trim()!==c.example_en.trim())tasks.push({ko:c.transfer_ko,en:c.transfer_en,pattern:c.pattern});
+ });
+ return tasks;
+}
+function speedOpen(){
+ if(!catalog.length){status.textContent='학습 DB 로딩 후 스피드 발화를 시작할 수 있습니다.';return;}
+ speedStop();speed.items=speedBuild();if(!speed.items.length){status.textContent='연습할 한국어/영어 문장이 없습니다.';return;}
+ try{$('sw727Duration').value=localStorage.getItem('sw727-duration')||'4';$('sw727RevealDuration').value=localStorage.getItem('sw727-reveal')||'3';$('sw727Voice').checked=localStorage.getItem('sw727-voice')==='1'}catch(_){}
+ speed.index=0;speed.phase='idle';speedUI.overlay.hidden=false;speedRefreshUI();speedUI.count.textContent=$('sw727Duration').value;document.body.style.overflow='hidden';
+}
+function speedStop(){speed.token++;speedClear();speedStopVoice();speed.active=false;speed.paused=false;speed.phase='idle';}
+function speedClose(){speedStop();speedUI.overlay.hidden=true;document.body.style.overflow=opened?'hidden':'';}
+function speedStart(){
+ speedStop();speed.index=0;speed.active=true;speedStore();speedPrompt();
+}
+function speedPrompt(){
+ if(!speed.active)return;
+ speed.token++;speedClear();speedStopVoice();speed.phase='prompt';speed.paused=false;
+ speed.remainingMs=Number($('sw727Duration').value)*1000;
+ speedRefreshUI();speedTickStart();
+}
+function speedTickStart(){
+ if(!speed.active||speed.paused||speed.phase!=='prompt')return;
+ const tok=speed.token;speed.deadline=performance.now()+speed.remainingMs;
+ const tick=()=>{if(tok!==speed.token||speed.paused||!speed.active)return;
+   speed.remainingMs=Math.max(0,speed.deadline-performance.now());speedUI.count.textContent=String(Math.ceil(speed.remainingMs/1000));
+   if(speed.remainingMs<=0){speedClear();speedReveal();}
+ };
+ tick();speed.interval=setInterval(tick,70);
+}
+function speedReveal(){
+ if(!speed.active)return;
+ speed.token++;speedClear();speed.phase='answer';speed.paused=false;speed.remainingMs=Number($('sw727RevealDuration').value)*1000;
+ speedRefreshUI();speedAnswerSchedule();
+}
+function speedAnswerSchedule(){
+ if(!speed.active||speed.paused||speed.phase!=='answer')return;
+ const tok=speed.token;const next=()=>{if(tok===speed.token&&speed.active&&!speed.paused)speedNext()};
+ // Optional voice is off by default: some mobile browsers forbid speech without user gesture.
+ if($('sw727Voice').checked&&'speechSynthesis' in window){
+  try{
+   const u=new SpeechSynthesisUtterance(speed.items[speed.index].en);u.lang='en-US';u.rate=.93;
+   u.onend=()=>{if(tok===speed.token){speed.voiceTimer=setTimeout(next,850)}};
+   u.onerror=()=>{if(tok===speed.token)speed.timeout=setTimeout(next,Math.max(1800,speed.remainingMs))};
+   speechSynthesis.cancel();speechSynthesis.speak(u);
+   // If browser speech never finishes, don't freeze the entire practice.
+   speed.timeout=setTimeout(next,Math.max(9500,speed.remainingMs+2500));
+   return;
+  }catch(_){speedStopVoice()}
+ }
+ speed.deadline=performance.now()+speed.remainingMs;
+ speed.timeout=setTimeout(next,speed.remainingMs);
+}
+function speedNext(){
+ if(!speed.items.length)return;
+ speed.token++;speedClear();speedStopVoice();
+ if(speed.index+1>=speed.items.length){
+   speed.active=false;speed.paused=false;speed.phase='finished';speedRefreshUI();
+   speedUI.ko.textContent='연속 발화 훈련 완료!';speedUI.count.hidden=false;speedUI.count.textContent='✓';speedUI.answer.hidden=true;speedUI.chunk.textContent='다시 시작하면 같은 문장을 반복할 수 있습니다.';speedUI.bar.style.width='100%';$('sw727Pause').disabled=true;return;
+ }
+ speed.index++;speed.phase='prompt';speed.paused=false;speed.remainingMs=Number($('sw727Duration').value)*1000;speedRefreshUI();
+ if(speed.active)speedTickStart();
+}
+function speedPause(){
+ if(!speed.active)return;
+ if(!speed.paused){
+   if(speed.phase==='prompt')speed.remainingMs=Math.max(0,speed.deadline-performance.now());
+   if(speed.phase==='answer'&&!$('sw727Voice').checked)speed.remainingMs=Math.max(0,speed.deadline-performance.now());
+   speed.token++;speedClear();speedStopVoice();speed.paused=true;speedUI.phase.textContent='일시정지';$('sw727Pause').textContent='▶ 계속';
+ }else{
+   speed.paused=false;speed.token++;speedRefreshUI();
+   if(speed.phase==='prompt')speedTickStart();else if(speed.phase==='answer')speedAnswerSchedule();
+ }
+}
+$('sw727SpeedOpen')?.addEventListener('click',speedOpen);
+$('sw727Exit')?.addEventListener('click',speedClose);
+$('sw727Start')?.addEventListener('click',speedStart);
+$('sw727Pause')?.addEventListener('click',speedPause);
+$('sw727Reveal')?.addEventListener('click',()=>{if(!speed.active){speed.active=true;speed.phase='prompt'}speedReveal()});
+$('sw727Skip')?.addEventListener('click',()=>{if(!speed.active){speed.active=true;speed.index=0}speedNext()});
+['sw727Duration','sw727RevealDuration','sw727Voice'].forEach(id=>$(id)?.addEventListener('change',speedStore));
+// A backgrounded Android PWA must never silently skip through exercises.
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&speed.active&&!speed.paused)speedPause()});
+
 function open(){opened=true;modal.hidden=false;document.body.style.overflow='hidden';document.getElementById('drawerClose')?.click();load().catch(e=>{status.textContent='학습 로딩 오류: '+String(e?.message||e)});}
-function close(){opened=false;modal.hidden=true;document.body.style.overflow='';try{recognition?.abort?.()}catch(_){};recognition=null;window.stopSpeech?.();}
+function close(){speedClose();opened=false;modal.hidden=true;document.body.style.overflow='';try{recognition?.abort?.()}catch(_){};recognition=null;window.stopSpeech?.();}
 $('sw726Close')?.addEventListener('click',close);
 $('sw726Next')?.addEventListener('click',()=>{if(!catalog.length)return;const ix=selection.findIndex(x=>x.chunk_key===current?.chunk_key);setCurrent(selection[(ix+1)%selection.length]||catalog[0]);});
 $('sw726Refresh')?.addEventListener('click',()=>{makeSelection();renderStats();setCurrent(selection[0]||catalog[0]);});
