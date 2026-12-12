@@ -1,4 +1,4 @@
-/* SAYWARD Chunk Fluency Lab v7.0.26 - database-backed pilot
+/* SAYWARD Chunk Fluency Lab v7.0.28 - selectable speed speaking
  * DB source: sayward_fluency_catalog (26 curated SAYWARD Sori-English chunks)
  * User history: sayward_fluency_attempts (RLS); no automatic STT grading claims.
  * Designed for Android Chrome PWA. Speech recognition is optional and may be unavailable.
@@ -58,7 +58,7 @@ function render(){
  lesson.innerHTML=`<section class="sw726Card">
  <div class="sw726StepRow"><span>${stepNames[step]}</span><small>${escapeHTML(tagKind(rt))} · ${Math.max(1,selection.findIndex(x=>x.chunk_key===c.chunk_key)+1)} / ${selection.length}</small></div>
  <div class="sw726ProgressTrack"><div style="width:${Math.round((step+1)*100/3)}%"></div></div>
- <h3 class="sw726Pattern">${escapeHTML(c.pattern)}</h3>
+ <h3 class="sw726Pattern">${escapeHTML(c.pattern)} <small style="font-size:14px;color:#62758b;font-weight:650">${escapeHTML(c.meaning_ko||'')}</small></h3>
  <span class="sw726Tag">소리영어 · 원문 DB + 새 상황 응용</span>
  ${isRecall?`<p class="sw726Ko">${escapeHTML(prompt)}</p>`:`<div class="sw726English">${escapeHTML(c.example_en)}</div><p class="sw726Ko">${escapeHTML(c.example_ko)}</p>`}
  ${!isRecall||shown?`<div class="sw726English" aria-label="정답 예문">${escapeHTML(answer)}</div>`:'<div class="sw726Hidden">영어 정답은 숨겨져 있습니다. 먼저 입으로 말해 보세요.</div>'}
@@ -115,7 +115,7 @@ async function load(){
  if(currentUser&&currentUser!==a.uid){catalog=[];attempts=[];current=null;}currentUser=a.uid;
  status.textContent='공식 DB에서 Chunk와 학습 기록을 불러오는 중입니다…';
  const [c,h]=await Promise.all([
- a.client.from('sayward_fluency_catalog').select('chunk_key,source_item_id,pattern,example_en,example_ko,transfer_en,transfer_ko,priority').eq('owner_user_id',a.uid).eq('enabled',true).order('priority',{ascending:true}).order('chunk_key',{ascending:true}),
+ a.client.from('sayward_fluency_catalog').select('chunk_key,source_item_id,pattern,meaning_ko,example_en,example_ko,transfer_en,transfer_ko,priority').eq('owner_user_id',a.uid).eq('enabled',true).order('priority',{ascending:true}).order('chunk_key',{ascending:true}),
  a.client.from('sayward_fluency_attempts').select('attempt_id,chunk_key,stage,rating,response_ms,created_at').eq('user_id',a.uid).order('created_at',{ascending:false}).limit(1200)
  ]);
  if(c.error||h.error){status.textContent='학습 DB 연결 실패: '+(c.error||h.error).message;lesson.innerHTML='<div class="sw726Card">네트워크 또는 DB 권한을 확인해 주세요.</div>';return;}
@@ -124,7 +124,7 @@ async function load(){
 
 /* Speed speaking is a separate exercise mode. It never writes guessed scores. */
 const speedUI={overlay:$('sw727Overlay'),pos:$('sw727Position'),phase:$('sw727Phase'),bar:$('sw727BarFill'),ko:$('sw727Korean'),count:$('sw727Count'),answer:$('sw727English'),chunk:$('sw727Chunk'),notice:$('sw727Notice')};
-const speed={active:false,paused:false,phase:'idle',items:[],index:0,time:4,remaining:4,deadline:0,remainingMs:0,interval:null,timeout:null,token:0,voiceTimer:null};
+const speed={active:false,paused:false,phase:'idle',items:[],index:0,time:4,remaining:4,deadline:0,remainingMs:0,interval:null,timeout:null,token:0,voiceTimer:null,mode:'today',picked:new Set()};
 const speedClear=()=>{if(speed.interval!==null)clearInterval(speed.interval);if(speed.timeout!==null)clearTimeout(speed.timeout);if(speed.voiceTimer!==null)clearTimeout(speed.voiceTimer);speed.interval=null;speed.timeout=null;speed.voiceTimer=null;};
 function speedStopVoice(){try{window.speechSynthesis?.cancel()}catch(_){} }
 const speedStore=()=>{try{localStorage.setItem('sw727-duration',$('sw727Duration').value);localStorage.setItem('sw727-reveal',$('sw727RevealDuration').value);localStorage.setItem('sw727-voice',$('sw727Voice').checked?'1':'0')}catch(_){}};
@@ -133,7 +133,7 @@ function speedRefreshUI(){
  speedUI.pos.textContent=`${speed.index+1} / ${speed.items.length}`;
  speedUI.bar.style.width=`${(speed.index/speed.items.length)*100}%`;
  speedUI.ko.textContent=it.ko;
- speedUI.chunk.textContent=it.pattern;
+ speedUI.chunk.innerHTML=`<strong>${escapeHTML(it.pattern)}</strong>${it.meaning?`<span>·</span><em>${escapeHTML(it.meaning)}</em>`:''}`;
  speedUI.answer.textContent=it.en;
  speedUI.answer.hidden=speed.phase!=='answer';
  speedUI.count.hidden=speed.phase==='answer';
@@ -143,24 +143,53 @@ function speedRefreshUI(){
  $('sw727Pause').disabled=!(speed.phase==='prompt'||speed.phase==='answer'||speed.paused);
  $('sw727Pause').textContent=speed.paused?'▶ 계속':'⏸ 일시정지';
 }
+const speedPool=()=>{
+ if(speed.mode==='all')return catalog;
+ if(speed.mode==='custom')return catalog.filter(c=>speed.picked.has(c.chunk_key));
+ return selection.length?selection:catalog.slice(0,3);
+};
 function speedBuild(){
- // Original + transferred sentence from existing DB. Every exercise is grounded in an actual catalog entry.
- const pool=(selection.length?selection:catalog.slice(0,3));
+ // Original and a different situation for every chosen pattern.
  const tasks=[];
- pool.slice(0,6).forEach(c=>{
-   if(c.example_ko&&c.example_en)tasks.push({ko:c.example_ko,en:c.example_en,pattern:c.pattern});
-   if(c.transfer_ko&&c.transfer_en&&c.transfer_en.trim()!==c.example_en.trim())tasks.push({ko:c.transfer_ko,en:c.transfer_en,pattern:c.pattern});
+ speedPool().forEach(c=>{
+   if(c.example_ko&&c.example_en)tasks.push({ko:c.example_ko,en:c.example_en,pattern:c.pattern,meaning:c.meaning_ko||'',chunk_key:c.chunk_key});
+   if(c.transfer_ko&&c.transfer_en&&c.transfer_en.trim()!==c.example_en.trim())tasks.push({ko:c.transfer_ko,en:c.transfer_en,pattern:c.pattern,meaning:c.meaning_ko||'',chunk_key:c.chunk_key});
  });
  return tasks;
 }
+function speedPickerUpdate(){
+ const search=$('sw728Search').value.trim().toLowerCase();
+ const radios=document.querySelectorAll('input[name="sw728Mode"]');radios.forEach(x=>x.checked=x.value===speed.mode);
+ const filtered=catalog.filter(c=>(c.pattern+' '+(c.meaning_ko||'')).toLowerCase().includes(search));
+ const selected=speed.mode==='today'?new Set(selection.map(x=>x.chunk_key)):speed.mode==='all'?new Set(catalog.map(x=>x.chunk_key)):speed.picked;
+ $('sw728PickList').innerHTML=filtered.map(c=>`<label class="sw728PickItem"><input type="checkbox" data-pick="${escapeHTML(c.chunk_key)}" ${selected.has(c.chunk_key)?'checked':''} ${speed.mode!=='custom'?'disabled':''}><div><b>${escapeHTML(c.pattern)}</b><small>${escapeHTML(c.meaning_ko||'뜻 미등록')}</small></div></label>`).join('')||'<p>검색 결과가 없습니다.</p>';
+ $('sw728PickedSummary').textContent=`선택 ${selected.size}개 · 문장 최대 ${selected.size*2}개`;
+ $('sw728PickCount').textContent=speed.mode==='today'?'오늘 학습':speed.mode==='all'?'전체':`${speed.picked.size}개 선택`;
+ $('sw728PickList').querySelectorAll('[data-pick]').forEach(x=>x.addEventListener('change',()=>{
+   if(x.checked)speed.picked.add(x.dataset.pick);else speed.picked.delete(x.dataset.pick);
+   speedPickerUpdate();
+ }));
+}
+function speedPickerOpen(){
+ if(speed.active&&!speed.paused)speedPause();
+ $('sw728Picker').hidden=false;$('sw728PickOpen').setAttribute('aria-expanded','true');speedPickerUpdate();
+}
+function speedPickerClose(){$('sw728Picker').hidden=true;$('sw728PickOpen').setAttribute('aria-expanded','false')}
+function speedApply(){
+ if(speed.mode==='custom'&&!speed.picked.size){$('sw728PickedSummary').textContent='패턴을 한 개 이상 선택해 주세요.';return;}
+ const tasks=speedBuild();if(!tasks.length){$('sw728PickedSummary').textContent='연습할 문장이 없습니다.';return;}
+ speedStop();speed.items=tasks;speed.index=0;speed.phase='idle';speedUI.count.textContent=$('sw727Duration').value;speedRefreshUI();speedPickerClose();
+ try{localStorage.setItem('sw728-mode',speed.mode);localStorage.setItem('sw728-picks',JSON.stringify([...speed.picked]))}catch(_){}
+}
 function speedOpen(){
+ $('sw728PickOpen').hidden=false;const heading=document.querySelector('.sw727Head b');if(heading)heading.textContent='⚡ 스피드 발화';
  if(!catalog.length){status.textContent='학습 DB 로딩 후 스피드 발화를 시작할 수 있습니다.';return;}
- speedStop();speed.items=speedBuild();if(!speed.items.length){status.textContent='연습할 한국어/영어 문장이 없습니다.';return;}
+ speedStop();try{speed.mode=localStorage.getItem('sw728-mode')||'today';speed.picked=new Set(JSON.parse(localStorage.getItem('sw728-picks')||'[]'))}catch(_){speed.mode='today';speed.picked=new Set()}speed.items=speedBuild();if(!speed.items.length){status.textContent='연습할 한국어/영어 문장이 없습니다.';return;}
  try{$('sw727Duration').value=localStorage.getItem('sw727-duration')||'4';$('sw727RevealDuration').value=localStorage.getItem('sw727-reveal')||'3';$('sw727Voice').checked=localStorage.getItem('sw727-voice')==='1'}catch(_){}
- speed.index=0;speed.phase='idle';speedUI.overlay.hidden=false;speedRefreshUI();speedUI.count.textContent=$('sw727Duration').value;document.body.style.overflow='hidden';
+ speed.index=0;speed.phase='idle';speedUI.overlay.hidden=false;speedRefreshUI();speedPickerUpdate();speedUI.count.textContent=$('sw727Duration').value;document.body.style.overflow='hidden';
 }
 function speedStop(){speed.token++;speedClear();speedStopVoice();speed.active=false;speed.paused=false;speed.phase='idle';}
-function speedClose(){speedStop();speedUI.overlay.hidden=true;document.body.style.overflow=opened?'hidden':'';}
+function speedClose(){speedStop();speedPickerClose();speedUI.overlay.hidden=true;document.body.style.overflow=opened?'hidden':'';}
 function speedStart(){
  speedStop();speed.index=0;speed.active=true;speedStore();speedPrompt();
 }
@@ -223,6 +252,13 @@ function speedPause(){
    if(speed.phase==='prompt')speedTickStart();else if(speed.phase==='answer')speedAnswerSchedule();
  }
 }
+$('sw728PickOpen')?.addEventListener('click',()=>{$('sw728Picker').hidden?speedPickerOpen():speedPickerClose()});
+$('sw728PickClose')?.addEventListener('click',speedPickerClose);
+$('sw728Search')?.addEventListener('input',speedPickerUpdate);
+document.querySelectorAll('input[name="sw728Mode"]').forEach(el=>el.addEventListener('change',()=>{speed.mode=el.value;speedPickerUpdate()}));
+$('sw728All')?.addEventListener('click',()=>{speed.mode='custom';speed.picked=new Set(catalog.map(x=>x.chunk_key));speedPickerUpdate()});
+$('sw728None')?.addEventListener('click',()=>{speed.mode='custom';speed.picked.clear();speedPickerUpdate()});
+$('sw728Apply')?.addEventListener('click',speedApply);
 $('sw727SpeedOpen')?.addEventListener('click',speedOpen);
 $('sw727Exit')?.addEventListener('click',speedClose);
 $('sw727Start')?.addEventListener('click',speedStart);
@@ -232,6 +268,29 @@ $('sw727Skip')?.addEventListener('click',()=>{if(!speed.active){speed.active=tru
 ['sw727Duration','sw727RevealDuration','sw727Voice'].forEach(id=>$(id)?.addEventListener('change',speedStore));
 // A backgrounded Android PWA must never silently skip through exercises.
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&speed.active&&!speed.paused)speedPause()});
+
+
+// One reusable runtime for every SAYWARD course adapter. Do not instantiate a second timer.
+window.saywardSpeedEngine={
+ startQueue(items,sourceLabel='선택한 학습'){
+  if(!Array.isArray(items)||!items.length) return false;
+  const valid=items.filter(x=>typeof x.ko==='string'&&x.ko.trim()&&typeof x.en==='string'&&x.en.trim())
+    .map(x=>({ko:x.ko.trim(),en:x.en.trim(),pattern:x.pattern||'',meaning:x.meaning||'',chunk_key:x.chunk_key||''}));
+  if(!valid.length) return false;
+  speedStop();speed.items=valid;speed.index=0;speed.phase='idle';speed.active=false;speed.paused=false;
+  try{$('sw727Duration').value=localStorage.getItem('sw727-duration')||'4';
+      $('sw727RevealDuration').value=localStorage.getItem('sw727-reveal')||'3';
+      $('sw727Voice').checked=localStorage.getItem('sw727-voice')==='1'}catch(_){}
+  speedUI.overlay.hidden=false;
+  $('sw728PickOpen').hidden=true;
+  speedPickerClose();
+  const heading=document.querySelector('.sw727Head b');if(heading)heading.textContent='⚡ '+sourceLabel;
+  speedRefreshUI();speedUI.count.textContent=$('sw727Duration').value;
+  document.body.style.overflow='hidden';return true;
+ },
+ close(){speedClose()},
+ getActive(){return speed.active},
+};
 
 function open(){opened=true;modal.hidden=false;document.body.style.overflow='hidden';document.getElementById('drawerClose')?.click();load().catch(e=>{status.textContent='학습 로딩 오류: '+String(e?.message||e)});}
 function close(){speedClose();opened=false;modal.hidden=true;document.body.style.overflow='';try{recognition?.abort?.()}catch(_){};recognition=null;window.stopSpeech?.();}

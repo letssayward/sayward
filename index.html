@@ -5,7 +5,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"><title>SAYWARD v7.0.26 · Learning Dashboard</title>
 <!-- v7.0.5 Speaking VOCA first-launch default + DB MP3 mapping + admin reconciliation + wake lock -->
-<meta name="sayward-release" content="7.0.27">
+<meta name="sayward-release" content="7.0.29">
 <script id="sayward-version-source">
 (function(){
   const marker=document.querySelector('meta[name="sayward-release"]');
@@ -36278,21 +36278,48 @@ let loadToken=0;
   #homePage .spvDayGrid133 .myClassTop b{font-size:10px!important}
   #homePage .spvDayGrid133 .myClassTitle{font-size:12px!important;margin-top:9px!important}
 }
+
+/* v7.0.28: pattern meanings and selectable practice set */
+.sw728SelectButton{background:#e9efff;color:#2a468f;border:1px solid #c6d3fb;border-radius:10px;padding:10px 13px;font-size:13px;font-weight:800;min-height:42px;cursor:pointer}
+.sw728SelectButton span{font-size:11px;color:#52669b;margin-left:6px}
+.sw727Chunk{font-size:clamp(14px,2.2vw,18px);color:#4e6294;line-height:1.5;display:flex;flex-wrap:wrap;justify-content:center;gap:7px;align-items:baseline}
+.sw727Chunk strong{color:#243d76;font-weight:850}.sw727Chunk em{font-style:normal;color:#60728d}.sw727Chunk span{opacity:.5}
+.sw728Picker[hidden]{display:none!important}.sw728Picker{max-width:860px;width:100%;margin:8px auto 0;padding:15px;background:#fff;border:1px solid #d5dff0;border-radius:17px;box-shadow:0 8px 25px #1c31550e;max-height:50vh;display:flex;flex-direction:column;gap:10px}
+.sw728PickerTitle{display:flex;justify-content:space-between;align-items:center}.sw728PickerTitle strong{font-size:15px;color:#203b6a}.sw728PickerTitle button{border:0;background:transparent;font-size:20px;cursor:pointer}
+.sw728Modes{display:flex;gap:8px;flex-wrap:wrap}.sw728Modes label{background:#eff4fc;padding:7px 10px;border-radius:10px;font-size:12px;font-weight:700;white-space:nowrap}.sw728Modes input{accent-color:#465bc1}
+#sw728Search{width:100%;border:1px solid #cdd7e7;border-radius:10px;font-size:14px;padding:11px;min-height:40px}
+.sw728PickActions{display:flex;align-items:center;gap:7px}.sw728PickActions button{background:#f2f5fd;border:1px solid #d7e0f5;color:#365395;border-radius:8px;padding:6px 9px;font-size:11px}.sw728PickActions span{margin-left:auto;color:#5b6d87;font-size:12px}
+.sw728PickList{overflow-y:auto;min-height:60px;display:grid;gap:6px}.sw728PickItem{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid #e2e8f1;border-radius:10px;cursor:pointer}.sw728PickItem input{margin-top:4px;accent-color:#465bc1;width:17px;height:17px}.sw728PickItem div{flex:1;min-width:0}.sw728PickItem b{font-size:13px;color:#263f79;overflow-wrap:anywhere}.sw728PickItem small{font-size:12px;color:#61748e;display:block;margin-top:3px}.sw728Apply{background:#465bc1;color:#fff;border:0;border-radius:11px;padding:12px;font-weight:800;font-size:13px;min-height:45px}
+@media(max-width:500px){.sw728Picker{max-height:55vh;padding:11px}.sw727Chunk{font-size:14px}.sw728Modes label{padding:6px}.sw728SelectButton{width:100%}}
 </style>
 <script src="./sayward-push-client.js" defer></script>
 
+<style id="sw729-styles">
+.sw729Box{background:white;border:1px solid #d7e2f1;border-radius:18px;margin:12px 0 16px;padding:15px;color:#27416c}.sw729HubTitle{display:flex;flex-direction:column;gap:4px;margin:9px 0 11px}.sw729HubTitle b{font-size:16px}.sw729HubTitle small{font-size:11px;color:#74849d}.sw729Label{display:block;color:#5a6e8c;font-size:12px;margin:9px 0 5px}.sw729Select,.sw729Existing select{width:100%;border:1px solid #cfdaed;border-radius:11px;padding:10px;background:#f8faff;color:#1c3461;font-size:14px}.sw729Days{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:12px 0}.sw729Day{border:1px solid #d0dcf0;border-radius:12px;padding:11px 5px;background:#fff;color:#2f4775;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer}.sw729Day b{font-size:13px}.sw729Day small{font-size:10px}.sw729Day[aria-pressed=true]{background:#e9efff;border:2px solid #5369cd}.sw729Day:disabled{opacity:.45;cursor:not-allowed}.sw729Detail{border-top:1px solid #e7ecf5;padding-top:10px}.sw729Chunk{display:flex;align-items:flex-start;gap:8px;padding:7px 0;border-bottom:1px dashed #e9eef4}.sw729Chunk span{flex:1;min-width:0;overflow-wrap:anywhere;font-size:12px}.sw729Chunk small{display:block;color:#687b98;margin-top:3px}.sw729Actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:11px}.sw729Actions button,.sw729Existing button{border:1px solid #9badde;background:#edf2ff;color:#2b4287;font-size:12px;border-radius:10px;min-height:44px;padding:7px;font-weight:800}.sw729Actions button:last-child,.sw729Existing button{color:#fff;background:#4a5fc6;border-color:#4a5fc6}.sw729Existing{display:grid;grid-template-columns:1fr 1fr;gap:8px}.sw729Existing label{font-size:12px;color:#536988}.sw729Existing button{grid-column:1/-1}.sw729Message{font-size:11px;color:#627696;margin-top:9px;line-height:1.5}.sw729Player{background:#f1f5fc;padding:10px;border-radius:10px;font-size:12px;line-height:1.6;margin-top:9px}.sw729Player button{padding:7px;margin-top:5px;border-radius:8px;border:1px solid #a5b7db;background:white;color:#304c8e}.sw729Actions button:disabled{opacity:.5}
+@media(max-width:380px){.sw729Days{grid-template-columns:repeat(2,minmax(0,1fr))}.sw729Actions button{font-size:11px;padding:5px}}
+</style>
 <div id="sw726Modal" class="sw726Modal" hidden role="dialog" aria-modal="true" aria-labelledby="sw726Title">
   <div class="sw726Wrap">
     <header class="sw726Header"><div><small>SAYWARD · SPEAKING AUTOMATION</small><h2 id="sw726Title">⚡ Chunk Fluency Lab</h2></div><button id="sw726Close" type="button" aria-label="닫기">×</button></header>
     <div id="sw726Status" class="sw726Status" role="status" aria-live="polite">로그인된 계정의 학습 데이터를 확인합니다.</div>
     <div id="sw726Stats" class="sw726Stats"></div>
     <div id="sw727SpeedEntry" class="sw727SpeedEntry"><button id="sw727SpeedOpen" type="button">⚡ 스피드 발화 · 전체 화면 연속 훈련</button><small>한국어 제시 → 제한 시간 발화 → 정답 자동 표시 → 다음 문장</small></div>
+    <section class="sw729Box" id="sw729LearningHub" aria-label="SECTION-DAY 및 기존 수업 Speed 학습">
+      <div class="sw729HubTitle"><b>📚 SECTION–DAY 학습</b><small>12 SECTION · 36 DAY 목표 · 현재 공개된 패턴부터 학습</small></div>
+      <label class="sw729Label" for="sw729Section">학습 SECTION</label><select id="sw729Section" class="sw729Select"><option value="">불러오는 중...</option></select>
+      <div id="sw729Days" class="sw729Days" aria-label="DAY 카드"></div>
+      <div id="sw729Detail" class="sw729Detail"></div>
+      <div class="sw729HubTitle"><b>⚡ 기존 수업 DAY Speed 발화</b><small>원래 수업을 바꾸지 않고 동일한 엔진으로 실행</small></div>
+      <div class="sw729Existing"><label>수업<select id="sw729Course"><option value="my">MY수업</option><option value="sori">소리영어</option><option value="opic">OPIC</option><option value="business">BUSINESS</option><option value="friends">FRIENDS</option></select></label><label>DAY<select id="sw729Lesson"><option value="">불러오는 중...</option></select></label><button type="button" id="sw729CourseSpeed">선택 DAY Speed 발화 ▶</button></div>
+      <div id="sw729Message" class="sw729Message" role="status"></div>
+    </section>
     <div id="sw726Lesson" class="sw726Lesson"></div>
     <footer class="sw726Footer"><button id="sw726Next" type="button">다음 Chunk →</button><button id="sw726Refresh" type="button">오늘 목록 다시 계산</button></footer>
   </div>
 </div>
 
 <script src="./sayward-fluency.js" defer></script>
+<script src="./sayward-fluency-cards.js" defer></script>
 
 <div id="sw727Overlay" class="sw727Overlay" hidden role="dialog" aria-modal="true" aria-label="스피드 발화 훈련">
   <div class="sw727Head"><div><small>SAYWARD · CHUNK FLUENCY</small><b>⚡ 스피드 발화</b></div><button id="sw727Exit" type="button" aria-label="스피드 발화 닫기">✕</button></div>
@@ -36300,7 +36327,16 @@ let loadToken=0;
     <label>발화 시작 목표 <select id="sw727Duration" aria-label="답변 시간"><option value="3">3초</option><option value="4" selected>4초</option><option value="5">5초</option><option value="7">7초</option></select></label>
     <label>정답 확인 <select id="sw727RevealDuration"><option value="2">2초</option><option value="3" selected>3초</option><option value="5">5초</option></select></label>
     <label class="sw727AutoVoice"><input id="sw727Voice" type="checkbox"> 정답 음성 듣기</label>
+    <button id="sw728PickOpen" class="sw728SelectButton" type="button" aria-expanded="false">☷ 패턴 선택 <span id="sw728PickCount">오늘 학습</span></button>
   </div>
+  <section id="sw728Picker" class="sw728Picker" hidden aria-label="패턴 선택">
+    <div class="sw728PickerTitle"><strong>훈련할 패턴 선택</strong><button type="button" id="sw728PickClose" aria-label="선택 닫기">✕</button></div>
+    <div class="sw728Modes"><label><input type="radio" name="sw728Mode" value="today" checked> 오늘 학습</label><label><input type="radio" name="sw728Mode" value="all"> 전체 26개</label><label><input type="radio" name="sw728Mode" value="custom"> 직접 선택</label></div>
+    <input id="sw728Search" type="search" placeholder="영어 패턴 · 한국어 뜻 검색" aria-label="패턴 검색">
+    <div class="sw728PickActions"><button id="sw728All" type="button">전체 체크</button><button id="sw728None" type="button">전체 해제</button><span id="sw728PickedSummary">선택: 0개</span></div>
+    <div id="sw728PickList" class="sw728PickList"></div>
+    <button id="sw728Apply" type="button" class="sw728Apply">선택한 패턴으로 훈련하기</button>
+  </section>
   <div class="sw727Practice">
     <div class="sw727Progress"><span id="sw727Position">1 / 6</span><span id="sw727Phase">준비</span></div>
     <div class="sw727Bar"><i id="sw727BarFill"></i></div>
