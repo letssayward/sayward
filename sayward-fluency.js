@@ -142,7 +142,14 @@ function speedRefreshUI(){
  $('sw727Start').textContent=speed.phase==='finished'?'↻ 처음부터':'▶ 처음부터';
  $('sw727Pause').disabled=!(speed.phase==='prompt'||speed.phase==='answer'||speed.paused);
  $('sw727Pause').textContent=speed.paused?'▶ 계속':'⏸ 일시정지';
- const n=$('sw730NextDay');if(n){n.hidden=typeof speed.nextDayHandler!=='function';n.disabled=speed.nextDayBusy;}
+ const n=$('sw730NextDay');
+ if(n){
+   // The standalone Speed entry has no DAY callback. Never hide navigation on completion.
+   n.hidden=speed.phase!=='finished';
+   n.textContent=typeof speed.nextDayHandler==='function'?'다음 DAY →':'DAY 선택 →';
+   n.disabled=!!speed.nextDayBusy;
+ }
+ const skip=$('sw727Skip');if(skip)skip.hidden=speed.phase==='finished';
 }
 const speedPool=()=>{
  if(speed.mode==='all')return catalog;
@@ -283,13 +290,29 @@ $('sw727Skip')?.addEventListener('click',()=>{if(speed.phase==='finished')return
   }
 }));
 $('sw730NextDay')?.addEventListener('click',async()=>{
+ if(speed.nextDayBusy)return;
  const fn=speed.nextDayHandler;
- if(typeof fn!=='function'||speed.nextDayBusy)return;
  speedStop();speed.nextDayBusy=true;$('sw730NextDay').disabled=true;
  try{
-   const moved=await fn();
-   if(!moved){speed.phase='finished';speedUI.phase.textContent='다음 DAY 없음';speedUI.notice.textContent='다음에 학습 가능한 DAY가 없습니다.';}
- }catch(e){speedUI.phase.textContent='DAY 이동 오류';speedUI.notice.textContent=String(e?.message||e);}
+   if(typeof fn==='function'){
+     const moved=await fn();
+     if(!moved){
+       speed.phase='finished';speedRefreshUI();
+       speedUI.phase.textContent='다음 DAY 없음';
+       speedUI.notice.textContent='이어지는 공개 DAY가 없습니다. DAY 목록에서 다른 학습을 선택할 수 있습니다.';
+     }
+   }else{
+     // The standalone Today/All/Custom drill has no unique current DAY.
+     // Return to the SECTION–DAY selector instead of guessing a next DAY.
+     speedClose();
+     const opened=window.saywardFluencyCards?.openDaySelector?.();
+     if(!opened){
+       const section=document.getElementById('sw729Section');
+       section?.scrollIntoView({behavior:'smooth',block:'center'});
+       section?.focus({preventScroll:true});
+     }
+   }
+ }catch(e){speed.phase='finished';speedRefreshUI();speedUI.phase.textContent='DAY 이동 오류';speedUI.notice.textContent=String(e?.message||e);}
  finally{speed.nextDayBusy=false;$('sw730NextDay').disabled=false;}
 });
 // A backgrounded Android PWA must never silently skip through exercises.
