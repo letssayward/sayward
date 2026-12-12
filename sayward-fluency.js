@@ -124,14 +124,14 @@ async function load(){
 
 /* Speed speaking is a separate exercise mode. It never writes guessed scores. */
 const speedUI={overlay:$('sw727Overlay'),pos:$('sw727Position'),phase:$('sw727Phase'),bar:$('sw727BarFill'),ko:$('sw727Korean'),count:$('sw727Count'),answer:$('sw727English'),chunk:$('sw727Chunk'),notice:$('sw727Notice')};
-const speed={active:false,paused:false,phase:'idle',items:[],index:0,time:4,remaining:4,deadline:0,remainingMs:0,interval:null,timeout:null,token:0,voiceTimer:null,mode:'today',picked:new Set()};
+const speed={active:false,paused:false,phase:'idle',items:[],index:0,time:4,remaining:4,deadline:0,remainingMs:0,interval:null,timeout:null,token:0,voiceTimer:null,mode:'today',picked:new Set(),round:1,repeatTotal:3,nextDayHandler:null,nextDayBusy:false};
 const speedClear=()=>{if(speed.interval!==null)clearInterval(speed.interval);if(speed.timeout!==null)clearTimeout(speed.timeout);if(speed.voiceTimer!==null)clearTimeout(speed.voiceTimer);speed.interval=null;speed.timeout=null;speed.voiceTimer=null;};
 function speedStopVoice(){try{window.speechSynthesis?.cancel()}catch(_){} }
-const speedStore=()=>{try{localStorage.setItem('sw727-duration',$('sw727Duration').value);localStorage.setItem('sw727-reveal',$('sw727RevealDuration').value);localStorage.setItem('sw727-voice',$('sw727Voice').checked?'1':'0')}catch(_){}};
+const speedStore=()=>{try{localStorage.setItem('sw727-duration',$('sw727Duration').value);localStorage.setItem('sw727-reveal',$('sw727RevealDuration').value);localStorage.setItem('sw727-voice',$('sw727Voice').checked?'1':'0');localStorage.setItem('sw730-repeat',$('sw730Repeat').value)}catch(_){}};
 function speedRefreshUI(){
  const it=speed.items[speed.index];if(!it)return;
- speedUI.pos.textContent=`${speed.index+1} / ${speed.items.length}`;
- speedUI.bar.style.width=`${(speed.index/speed.items.length)*100}%`;
+ speedUI.pos.textContent=`반복 ${speed.round} / ${speed.repeatTotal} · 문제 ${speed.index+1} / ${speed.items.length}`;
+ speedUI.bar.style.width=`${((speed.round-1)*speed.items.length+speed.index)/(speed.items.length*speed.repeatTotal)*100}%`;
  speedUI.ko.textContent=it.ko;
  speedUI.chunk.innerHTML=`<strong>${escapeHTML(it.pattern)}</strong>${it.meaning?`<span>·</span><em>${escapeHTML(it.meaning)}</em>`:''}`;
  speedUI.answer.textContent=it.en;
@@ -142,6 +142,7 @@ function speedRefreshUI(){
  $('sw727Start').textContent=speed.phase==='finished'?'↻ 처음부터':'▶ 처음부터';
  $('sw727Pause').disabled=!(speed.phase==='prompt'||speed.phase==='answer'||speed.paused);
  $('sw727Pause').textContent=speed.paused?'▶ 계속':'⏸ 일시정지';
+ const n=$('sw730NextDay');if(n){n.hidden=typeof speed.nextDayHandler!=='function';n.disabled=speed.nextDayBusy;}
 }
 const speedPool=()=>{
  if(speed.mode==='all')return catalog;
@@ -178,7 +179,7 @@ function speedPickerClose(){$('sw728Picker').hidden=true;$('sw728PickOpen').setA
 function speedApply(){
  if(speed.mode==='custom'&&!speed.picked.size){$('sw728PickedSummary').textContent='패턴을 한 개 이상 선택해 주세요.';return;}
  const tasks=speedBuild();if(!tasks.length){$('sw728PickedSummary').textContent='연습할 문장이 없습니다.';return;}
- speedStop();speed.items=tasks;speed.index=0;speed.phase='idle';speedUI.count.textContent=$('sw727Duration').value;speedRefreshUI();speedPickerClose();
+ speedStop();speed.items=tasks;speed.index=0;speed.round=1;speed.repeatTotal=Number($('sw730Repeat').value)||3;speed.nextDayHandler=null;speed.phase='idle';speedUI.count.textContent=$('sw727Duration').value;speedRefreshUI();speedPickerClose();
  try{localStorage.setItem('sw728-mode',speed.mode);localStorage.setItem('sw728-picks',JSON.stringify([...speed.picked]))}catch(_){}
 }
 function speedOpen(){
@@ -186,12 +187,13 @@ function speedOpen(){
  if(!catalog.length){status.textContent='학습 DB 로딩 후 스피드 발화를 시작할 수 있습니다.';return;}
  speedStop();try{speed.mode=localStorage.getItem('sw728-mode')||'today';speed.picked=new Set(JSON.parse(localStorage.getItem('sw728-picks')||'[]'))}catch(_){speed.mode='today';speed.picked=new Set()}speed.items=speedBuild();if(!speed.items.length){status.textContent='연습할 한국어/영어 문장이 없습니다.';return;}
  try{$('sw727Duration').value=localStorage.getItem('sw727-duration')||'4';$('sw727RevealDuration').value=localStorage.getItem('sw727-reveal')||'3';$('sw727Voice').checked=localStorage.getItem('sw727-voice')==='1'}catch(_){}
- speed.index=0;speed.phase='idle';speedUI.overlay.hidden=false;speedRefreshUI();speedPickerUpdate();speedUI.count.textContent=$('sw727Duration').value;document.body.style.overflow='hidden';
+ try{$('sw730Repeat').value=localStorage.getItem('sw730-repeat')||'3'}catch(_){}
+ speed.index=0;speed.round=1;speed.repeatTotal=Number($('sw730Repeat').value)||3;speed.nextDayHandler=null;speed.phase='idle';speedUI.overlay.hidden=false;speedRefreshUI();speedPickerUpdate();speedUI.count.textContent=$('sw727Duration').value;document.body.style.overflow='hidden';
 }
 function speedStop(){speed.token++;speedClear();speedStopVoice();speed.active=false;speed.paused=false;speed.phase='idle';}
-function speedClose(){speedStop();speedPickerClose();speedUI.overlay.hidden=true;document.body.style.overflow=opened?'hidden':'';}
+function speedClose(){speedStop();speed.nextDayHandler=null;speedPickerClose();speedUI.overlay.hidden=true;document.body.style.overflow=opened?'hidden':'';}
 function speedStart(){
- speedStop();speed.index=0;speed.active=true;speedStore();speedPrompt();
+ speedStop();speed.index=0;speed.round=1;speed.repeatTotal=Number($('sw730Repeat').value)||3;speed.active=true;speedStore();speedPrompt();
 }
 function speedPrompt(){
  if(!speed.active)return;
@@ -235,8 +237,15 @@ function speedNext(){
  if(!speed.items.length)return;
  speed.token++;speedClear();speedStopVoice();
  if(speed.index+1>=speed.items.length){
+   if(speed.round<speed.repeatTotal){
+     speed.round++;speed.index=0;speed.active=true;speed.phase='prompt';speed.paused=false;
+     speed.remainingMs=Number($('sw727Duration').value)*1000;speedRefreshUI();speedTickStart();return;
+   }
    speed.active=false;speed.paused=false;speed.phase='finished';speedRefreshUI();
-   speedUI.ko.textContent='연속 발화 훈련 완료!';speedUI.count.hidden=false;speedUI.count.textContent='✓';speedUI.answer.hidden=true;speedUI.chunk.textContent='다시 시작하면 같은 문장을 반복할 수 있습니다.';speedUI.bar.style.width='100%';$('sw727Pause').disabled=true;return;
+   speedUI.pos.textContent=`반복 ${speed.repeatTotal} / ${speed.repeatTotal} · 전체 ${speed.items.length*speed.repeatTotal}문장 완료`;
+   speedUI.ko.textContent='연속 발화 훈련 완료!';speedUI.count.hidden=false;speedUI.count.textContent='✓';speedUI.answer.hidden=true;
+   speedUI.chunk.textContent=`${speed.items.length}문장 × ${speed.repeatTotal}회 반복 완료 · 다음 DAY로 이동하거나 다시 시작할 수 있습니다.`;
+   speedUI.bar.style.width='100%';$('sw727Pause').disabled=true;return;
  }
  speed.index++;speed.phase='prompt';speed.paused=false;speed.remainingMs=Number($('sw727Duration').value)*1000;speedRefreshUI();
  if(speed.active)speedTickStart();
@@ -264,23 +273,43 @@ $('sw727Exit')?.addEventListener('click',speedClose);
 $('sw727Start')?.addEventListener('click',speedStart);
 $('sw727Pause')?.addEventListener('click',speedPause);
 $('sw727Reveal')?.addEventListener('click',()=>{if(!speed.active){speed.active=true;speed.phase='prompt'}speedReveal()});
-$('sw727Skip')?.addEventListener('click',()=>{if(!speed.active){speed.active=true;speed.index=0}speedNext()});
-['sw727Duration','sw727RevealDuration','sw727Voice'].forEach(id=>$(id)?.addEventListener('change',speedStore));
+$('sw727Skip')?.addEventListener('click',()=>{if(speed.phase==='finished')return;if(!speed.active){speed.active=true;speed.index=0;speedPrompt();return;}speedNext()});
+['sw727Duration','sw727RevealDuration','sw727Voice','sw730Repeat'].forEach(id=>$(id)?.addEventListener('change',()=>{
+  speedStore();
+  if(id==='sw730Repeat'){
+    speed.repeatTotal=Number($('sw730Repeat').value)||3;
+    if(speed.round>speed.repeatTotal)speed.round=speed.repeatTotal;
+    if(speed.phase==='idle'||speed.phase==='finished')speedRefreshUI();
+  }
+}));
+$('sw730NextDay')?.addEventListener('click',async()=>{
+ const fn=speed.nextDayHandler;
+ if(typeof fn!=='function'||speed.nextDayBusy)return;
+ speedStop();speed.nextDayBusy=true;$('sw730NextDay').disabled=true;
+ try{
+   const moved=await fn();
+   if(!moved){speed.phase='finished';speedUI.phase.textContent='다음 DAY 없음';speedUI.notice.textContent='다음에 학습 가능한 DAY가 없습니다.';}
+ }catch(e){speedUI.phase.textContent='DAY 이동 오류';speedUI.notice.textContent=String(e?.message||e);}
+ finally{speed.nextDayBusy=false;$('sw730NextDay').disabled=false;}
+});
 // A backgrounded Android PWA must never silently skip through exercises.
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&speed.active&&!speed.paused)speedPause()});
 
 
 // One reusable runtime for every SAYWARD course adapter. Do not instantiate a second timer.
 window.saywardSpeedEngine={
- startQueue(items,sourceLabel='선택한 학습'){
+ startQueue(items,sourceLabel='선택한 학습',options={}){
   if(!Array.isArray(items)||!items.length) return false;
   const valid=items.filter(x=>typeof x.ko==='string'&&x.ko.trim()&&typeof x.en==='string'&&x.en.trim())
     .map(x=>({ko:x.ko.trim(),en:x.en.trim(),pattern:x.pattern||'',meaning:x.meaning||'',chunk_key:x.chunk_key||''}));
   if(!valid.length) return false;
-  speedStop();speed.items=valid;speed.index=0;speed.phase='idle';speed.active=false;speed.paused=false;
+  speedStop();speed.items=valid;speed.index=0;speed.round=1;speed.phase='idle';speed.active=false;speed.paused=false;
+  speed.nextDayHandler=typeof options?.onNextDay==='function'?options.onNextDay:null;
   try{$('sw727Duration').value=localStorage.getItem('sw727-duration')||'4';
       $('sw727RevealDuration').value=localStorage.getItem('sw727-reveal')||'3';
-      $('sw727Voice').checked=localStorage.getItem('sw727-voice')==='1'}catch(_){}
+      $('sw727Voice').checked=localStorage.getItem('sw727-voice')==='1';
+      $('sw730Repeat').value=localStorage.getItem('sw730-repeat')||'3'}catch(_){}
+  speed.repeatTotal=Number($('sw730Repeat').value)||3;
   speedUI.overlay.hidden=false;
   $('sw728PickOpen').hidden=true;
   speedPickerClose();

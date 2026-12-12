@@ -24,7 +24,22 @@ function renderDetail(){
    $('sw729Audio').onclick=()=>{if(!('speechSynthesis' in window))return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(c.example_en);u.lang='en-US';u.rate=.93;speechSynthesis.speak(u)}catch(_){}};
   };show();message('일반 학습: 패턴 뜻과 원문·응용을 카드별로 확인합니다.');});
  $('sw729Listen').addEventListener('click',()=>{if(state.listening){stopListening();return;}const tasks=buildQueue(selectedChunks());if(!tasks.length){message('선택한 패턴에 발화 문장이 없습니다.');return;}startListening(tasks)});
- $('sw729Speed').addEventListener('click',()=>{stopListening();const q=buildQueue(selectedChunks());if(!q.length){message('선택한 패턴에 발화 문장이 없습니다.');return;}if(!window.saywardSpeedEngine?.startQueue(q,`S${state.section} DAY ${state.day}`))message('Speed 엔진을 불러올 수 없습니다.')});
+ $('sw729Speed').addEventListener('click',()=>{stopListening();const q=buildQueue(selectedChunks());if(!q.length){message('선택한 패턴에 발화 문장이 없습니다.');return;}if(!window.saywardSpeedEngine?.startQueue(q,`S${state.section} DAY ${state.day}`,{onNextDay:nextFluencyDay}))message('Speed 엔진을 불러올 수 없습니다.')});
+}
+async function nextFluencyDay(){
+ const available=state.days.filter(d=>state.assign.some(a=>a.section_id===d.section_id&&a.day_no===d.day_no&&a.status==='published'))
+ .sort((a,b)=>{
+   const sa=state.sections.find(s=>s.section_id===a.section_id)?.sort_order||99;
+   const sb=state.sections.find(s=>s.section_id===b.section_id)?.sort_order||99;
+   return sa-sb||a.day_no-b.day_no;
+ });
+ const ix=available.findIndex(d=>d.section_id===state.section&&d.day_no===state.day);
+ const next=available[ix+1];if(!next)return false;
+ stopListening();state.section=next.section_id;state.day=next.day_no;
+ $('sw729Section').value=next.section_id;renderDays();
+ const queue=buildQueue(dayItems());if(!queue.length)return false;
+ message(`S${next.section_id} DAY ${next.day_no}로 이동했습니다.`);
+ return !!window.saywardSpeedEngine?.startQueue(queue,`S${next.section_id} DAY ${next.day_no}`,{onNextDay:nextFluencyDay});
 }
 function selectedChunks(){const keys=[...$('sw729Detail').querySelectorAll('[data-chunk]:checked')].map(el=>el.dataset.chunk);return dayItems().filter(c=>keys.includes(c.chunk_key));}
 function stopListening(){state.speechToken++;state.listening=false;try{speechSynthesis.cancel()}catch(_){}const b=$('sw729Listen');if(b)b.textContent='🎧 연속 듣기';}
@@ -42,13 +57,24 @@ async function updateCourseLessons(){const a=login();if(!a)return;state.course=$
  if(error){message('수업 목록 조회 실패: '+error.message);return;}
  const nums=[...new Set((data||[]).map(x=>x.lesson_no))].sort((a,b)=>a-b);$('sw729Lesson').innerHTML=nums.map(n=>`<option value="${n}">DAY ${n}</option>`).join('');state.lesson=nums[0]||1;
 }
+async function nextCourseDay(course,currentLesson){
+ const sel=$('sw729Course'),lesson=$('sw729Lesson');
+ if(sel.value!==course){sel.value=course;await updateCourseLessons();}
+ const numbers=[...lesson.options].map(o=>Number(o.value)).filter(n=>n>currentLesson).sort((a,b)=>a-b);
+ if(!numbers.length)return false;
+ lesson.value=String(numbers[0]);
+ await startCourseSpeed();
+ return true;
+}
 async function startCourseSpeed(){const a=login();if(!a){message('먼저 로그인하세요.');return;}const course=$('sw729Course').value,n=Number($('sw729Lesson').value);if(!n){message('DAY를 선택하세요.');return;}const table=course==='my'?'sayward_my_lesson_items':'sayward_course_items';let q=a.client.from(table).select('content,sort_index').eq('owner_user_id',a.uid).eq('section','chunks').eq('lesson_no',n).order('sort_index').limit(500);if(course!=='my')q=q.eq('course',course);
  const {data,error}=await q;if(error){message('수업 데이터 조회 실패: '+error.message);return;}
  const tasks=[];let skipped=0;
  for(const r of data||[]){const c=r.content||{},pattern=c.pattern||'';let all=Array.isArray(c.examples)?c.examples:[];if(!all.length)all=[{en:c.example,ko:c.exampleKo}];
  for(const e of all){const en=e?.en||c.example,ko=e?.ko||c.exampleKo;if(en&&ko&&en.trim()&&ko.trim())tasks.push({ko,en,pattern,meaning:c.ko||'',chunk_key:c.patternId||''});else skipped++;}}
  if(!tasks.length){message('이 DAY에는 한국어 번역이 있는 문장이 없습니다. 원문 수업의 문장 번역을 보완해야 합니다.');return;}
- stopListening();window.saywardSpeedEngine?.startQueue(tasks,`${course==='my'?'MY수업':course.toUpperCase()} DAY ${n}`);
+ stopListening();window.saywardSpeedEngine?.startQueue(tasks,`${course==='my'?'MY수업':course.toUpperCase()} DAY ${n}`,{
+  onNextDay:()=>nextCourseDay(course,n)
+});
  message(`${tasks.length}문장 Speed 발화 시작 · 번역 누락 ${skipped}문장 제외 · 기존 원본을 변경하지 않았습니다.`);
 }
 $('sw729Section')?.addEventListener('change',e=>{stopListening();state.section=e.target.value;state.day=1;renderDays()});

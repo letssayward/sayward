@@ -5,7 +5,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"><title>SAYWARD v7.0.26 · Learning Dashboard</title>
 <!-- v7.0.5 Speaking VOCA first-launch default + DB MP3 mapping + admin reconciliation + wake lock -->
-<meta name="sayward-release" content="7.0.29">
+<meta name="sayward-release" content="7.0.30">
 <script id="sayward-version-source">
 (function(){
   const marker=document.querySelector('meta[name="sayward-release"]');
@@ -3000,6 +3000,9 @@ html,body{
 #sw5527PracticePage #sw5533MatchOptions .sw5533-match-choice[data-sw128-read-only="true"]{cursor:pointer!important}
 #sw5527PracticePage #sw5533MatchOptions .sw5533-match-choice.sw128-choice-speaking{outline:3px solid #818cf8;outline-offset:2px;box-shadow:0 0 0 5px rgba(129,140,248,.11)!important;transition:outline-color .12s}
 #sw5527PracticePage #sw5533MatchOptions .sw5533-match-choice.is-correct .sw6125-choice-meaning{color:#176647;font-weight:750}
+.sw727Controls #sw730NextDay{background:#e6edff;border-color:#adc0ee;color:#263e83;font-weight:800}
+.sw727Controls #sw730NextDay[hidden]{display:none!important}
+@media(max-width:640px){.sw727Toolbar{gap:6px}.sw727Toolbar label{padding:7px}.sw727Controls{flex-wrap:wrap}}
 </style>
 
 
@@ -36326,6 +36329,7 @@ let loadToken=0;
   <div class="sw727Toolbar">
     <label>발화 시작 목표 <select id="sw727Duration" aria-label="답변 시간"><option value="3">3초</option><option value="4" selected>4초</option><option value="5">5초</option><option value="7">7초</option></select></label>
     <label>정답 확인 <select id="sw727RevealDuration"><option value="2">2초</option><option value="3" selected>3초</option><option value="5">5초</option></select></label>
+    <label>DAY 연속 반복 <select id="sw730Repeat" aria-label="DAY 반복 횟수"><option value="1">1회</option><option value="2">2회</option><option value="3" selected>3회</option><option value="5">5회</option><option value="10">10회</option></select></label>
     <label class="sw727AutoVoice"><input id="sw727Voice" type="checkbox"> 정답 음성 듣기</label>
     <button id="sw728PickOpen" class="sw728SelectButton" type="button" aria-expanded="false">☷ 패턴 선택 <span id="sw728PickCount">오늘 학습</span></button>
   </div>
@@ -36342,7 +36346,7 @@ let loadToken=0;
     <div class="sw727Bar"><i id="sw727BarFill"></i></div>
     <div class="sw727Prompt"><small>한국어를 보고 영어로 바로 말하세요</small><h2 id="sw727Korean">문장을 불러오는 중...</h2><div id="sw727Count" class="sw727Count">4</div><div id="sw727English" class="sw727English" hidden></div><div id="sw727Chunk" class="sw727Chunk"></div></div>
     <div id="sw727Help" class="sw727Help">카운트다운은 발화를 시작할 목표 시간입니다. 긴 문장을 끝내야 하는 시간 제한은 아닙니다.</div>
-    <div class="sw727Controls"><button id="sw727Start" type="button">▶ 시작</button><button id="sw727Pause" type="button" disabled>⏸ 일시정지</button><button id="sw727Reveal" type="button">정답 보기</button><button id="sw727Skip" type="button">다음 →</button></div>
+    <div class="sw727Controls"><button id="sw727Start" type="button">▶ 시작</button><button id="sw727Pause" type="button" disabled>⏸ 일시정지</button><button id="sw727Reveal" type="button">정답 보기</button><button id="sw727Skip" type="button">다음 문장 →</button><button id="sw730NextDay" type="button" hidden>다음 DAY →</button></div>
     <div class="sw727FooterText" id="sw727Notice">정답과 다음 문제는 자동으로 이어집니다. 자동 채점·녹음은 하지 않습니다.</div>
   </div>
 </div>
