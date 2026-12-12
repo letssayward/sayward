@@ -461,8 +461,8 @@ $('sw730NextDay')?.addEventListener('click',async()=>{
      const moved=await fn();
      if(!moved){
        speed.phase='finished';speedRefreshUI();
-       speedUI.phase.textContent='다음 DAY 없음';
-       speedUI.notice.textContent='이어지는 공개 DAY가 없습니다. DAY 목록에서 다른 학습을 선택할 수 있습니다.';
+       speedUI.phase.textContent='DAY 이동 실패';
+       speedUI.notice.textContent='다음 DAY를 불러오지 못했습니다. 연결 상태를 확인하고 다시 눌러 주세요.';
      }
    }else{
      // Standalone Today/All/Custom practice: resolve the next published DAY
@@ -470,11 +470,11 @@ $('sw730NextDay')?.addEventListener('click',async()=>{
      const moved=await window.saywardFluencyCards?.nextFromStandaloneSpeed?.(speed.items);
      if(!moved){
        speed.phase='finished';speedRefreshUI();
-       speedUI.phase.textContent='다음 DAY 없음';
-       speedUI.notice.textContent='이어서 학습할 공개 DAY가 없습니다.';
+       speedUI.phase.textContent='DAY 이동 실패';
+       speedUI.notice.textContent='다음 DAY를 불러오지 못했습니다. 연결 상태를 확인하고 다시 눌러 주세요.';
      }
    }
- }catch(e){speed.phase='finished';speedRefreshUI();speedUI.phase.textContent='DAY 이동 오류';speedUI.notice.textContent=String(e?.message||e);}
+ }catch(e){speed.phase='finished';speedRefreshUI();speedUI.phase.textContent='DAY 이동 오류';speedUI.notice.textContent=String(e?.message||e)+' · 네트워크와 로그인을 확인해 주세요.';}
  finally{speed.nextDayBusy=false;$('sw730NextDay').disabled=false;}
 });
 // A backgrounded Android PWA must never silently skip through exercises.

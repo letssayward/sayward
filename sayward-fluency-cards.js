@@ -77,44 +77,68 @@ function renderDetail(){
  $('sw729Listen').addEventListener('click',()=>{if(state.listening){stopListening();return;}const tasks=buildQueue(selectedChunks());if(!tasks.length){message('선택한 패턴에 발화 문장이 없습니다.');return;}startListening(tasks)});
  $('sw729Speed').addEventListener('click',()=>{stopListening();const q=buildQueue(selectedChunks());if(!q.length){message('선택한 패턴에 발화 문장이 없습니다.');return;}if(!window.saywardSpeedEngine?.startQueue(q,`S${state.section} DAY ${state.day}`,{onNextDay:nextFluencyDay,dayKey:`fluency:${state.section}:${state.day}`,sourceType:'fluency'}))message('Speed 엔진을 불러올 수 없습니다.')});
 }
+// Navigation uses ALL published, playable DAYs rather than the current source selection.
 function availableFluencyDays(){
- return state.days.filter(d=>state.assign.some(a=>a.section_id===d.section_id&&a.day_no===d.day_no&&a.status==='published')
-   && state.assign.some(a=>a.section_id===d.section_id&&a.day_no===d.day_no&&a.status==='published'&&state.catalog.some(c=>c.chunk_key===a.chunk_key)))
- .sort((a,b)=>{
-   const sa=state.sections.find(s=>s.section_id===a.section_id)?.sort_order||99;
-   const sb=state.sections.find(s=>s.section_id===b.section_id)?.sort_order||99;
-   return sa-sb||a.day_no-b.day_no;
- });
+ const chunks=new Map(state.catalog.map(c=>[c.chunk_key,c]));
+ const playable=new Set(state.assign.filter(a=>a.status==='published' &&
+   chunks.has(a.chunk_key) && buildQueue([chunks.get(a.chunk_key)]).length>0)
+   .map(a=>`${a.section_id}:${a.day_no}`));
+ return state.days.filter(d=>playable.has(`${d.section_id}:${d.day_no}`))
+   .sort((a,b)=>{
+     const sa=state.sections.find(s=>s.section_id===a.section_id)?.sort_order||99;
+     const sb=state.sections.find(s=>s.section_id===b.section_id)?.sort_order||99;
+     return sa-sb||a.day_no-b.day_no;
+   });
+}
+async function ensureDayCatalog(){
+ // On standalone Speed entry the SECTION-DAY modal may not have been loaded yet.
+ if(!state.sections.length||!state.catalog.length||!state.assign.length||!state.days.length){
+   await loadCards();
+ }
+ if(!state.sections.length||!state.catalog.length||!state.assign.length||!state.days.length)
+   throw new Error('SECTION–DAY 데이터 조회 실패. 로그인을 확인하고 다시 시도하세요.');
+ const days=availableFluencyDays();
+ if(!days.length)throw new Error('공개된 발화 문장이 있는 DAY를 찾지 못했습니다.');
+ return days;
 }
 async function playFluencyDay(next){
  if(!next)return false;
- stopListening();state.section=next.section_id;state.day=next.day_no;
- $('sw729Section').value=next.section_id;renderDays();
- const queue=buildQueue(dayItems());if(!queue.length){message('다음 DAY의 문장 데이터가 없습니다.');return false;}
- message(`S${next.section_id} DAY ${next.day_no}로 이동했습니다. ▶ 처음부터를 눌러 시작하세요.`);
- return !!window.saywardSpeedEngine?.startQueue(queue,`S${next.section_id} DAY ${next.day_no}`,{onNextDay:nextFluencyDay,dayKey:`fluency:${next.section_id}:${next.day_no}`,sourceType:'fluency'});
+ const queueFor=state.assign.filter(a=>a.section_id===next.section_id&&a.day_no===next.day_no&&a.status==='published')
+   .sort((a,b)=>a.sort_order-b.sort_order)
+   .map(a=>state.catalog.find(c=>c.chunk_key===a.chunk_key)).filter(Boolean);
+ const queue=buildQueue(queueFor);
+ if(!queue.length)throw new Error(`S${next.section_id} DAY ${next.day_no}에 발화할 문장이 없습니다.`);
+ stopListening();
+ state.section=next.section_id;state.day=next.day_no;
+ $('sw729Section').value=next.section_id;
+ renderDays();
+ const result=window.saywardSpeedEngine?.startQueue(queue,`S${next.section_id} DAY ${next.day_no}`,{
+   onNextDay:nextFluencyDay,dayKey:`fluency:${next.section_id}:${next.day_no}`,sourceType:'fluency'
+ });
+ if(!result)throw new Error('공통 Speed 엔진에서 다음 DAY를 열지 못했습니다.');
+ message(`S${next.section_id} DAY ${next.day_no}로 이동했습니다. ▶ 처음부터를 누르면 시작됩니다.`);
+ return true;
+}
+function followingDay(days,idx){
+ // Cycle back to the first PUBLISHED DAY when the last one is finished.
+ if(!days.length)return null;
+ return days[idx>=0?(idx+1)%days.length:0];
 }
 async function nextFluencyDay(){
- const available=availableFluencyDays();
- const ix=available.findIndex(d=>d.section_id===state.section&&d.day_no===state.day);
- if(ix<0)return playFluencyDay(available[0]);
- const next=available[ix+1];
- if(!next){message('현재 DAY가 마지막 공개 DAY입니다.');return false;}
+ const days=await ensureDayCatalog();
+ const ix=days.findIndex(d=>d.section_id===state.section&&d.day_no===state.day);
+ const next=followingDay(days,ix);
+ if(days.length===1&&ix===0)message('현재 공개된 DAY가 하나뿐입니다. 같은 DAY를 반복합니다.');
  return playFluencyDay(next);
 }
 async function nextFromStandaloneSpeed(items){
- // Today/All/Custom Speed may mix multiple sections. Use the first sentence's
- // published Chunk as the deterministic anchor. If it has no match, start at
- // the first available DAY rather than returning to the DAY selector.
- if(!state.sections.length||!state.catalog.length)await loadCards();
- const available=availableFluencyDays();
- if(!available.length){message('학습 가능한 DAY가 없습니다.');return false;}
+ const days=await ensureDayCatalog();
+ // In Today's/Custom/All mode a sentence can belong to any SECTION. Use the
+ // first registered Chunk in the queue as the anchor; then advance ONE DAY.
  const firstKey=(items||[]).find(x=>x.chunk_key&&state.assign.some(a=>a.chunk_key===x.chunk_key&&a.status==='published'))?.chunk_key;
  const anchor=firstKey?state.assign.find(a=>a.chunk_key===firstKey&&a.status==='published'):null;
- const ix=anchor?available.findIndex(d=>d.section_id===anchor.section_id&&d.day_no===anchor.day_no):-1;
- // Skip the anchor DAY, so pressing Next DAY actually opens a different DAY.
- const next=ix>=0?available[ix+1]:available[0];
- if(!next){message('마지막 공개 DAY까지 완료했습니다. 다음 DAY가 추가되면 이용할 수 있습니다.');return false;}
+ const idx=anchor?days.findIndex(d=>d.section_id===anchor.section_id&&d.day_no===anchor.day_no):-1;
+ const next=followingDay(days,idx);
  return playFluencyDay(next);
 }
 
@@ -146,9 +170,10 @@ async function updateCourseRoundStats(){
 async function nextCourseDay(course,currentLesson){
  const sel=$('sw729Course'),lesson=$('sw729Lesson');
  if(sel.value!==course){sel.value=course;await updateCourseLessons();}
- const numbers=[...lesson.options].map(o=>Number(o.value)).filter(n=>n>currentLesson).sort((a,b)=>a-b);
- if(!numbers.length)return false;
- lesson.value=String(numbers[0]);
+ const all=[...lesson.options].map(o=>Number(o.value)).filter(n=>Number.isFinite(n)).sort((a,b)=>a-b);
+ if(!all.length)throw new Error('이 수업에는 등록된 DAY가 없습니다.');
+ const next=all.find(n=>n>currentLesson)??all[0];
+ lesson.value=String(next);
  await startCourseSpeed();
  return true;
 }
