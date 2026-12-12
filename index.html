@@ -5,7 +5,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"><title>SAYWARD v7.0.22 · Learning Dashboard</title>
 <!-- v7.0.5 Speaking VOCA first-launch default + DB MP3 mapping + admin reconciliation + wake lock -->
-<meta name="sayward-release" content="7.0.24">
+<meta name="sayward-release" content="7.0.25">
 <script id="sayward-version-source">
 (function(){
   const marker=document.querySelector('meta[name="sayward-release"]');
@@ -4157,7 +4157,7 @@ body.mvSwipeActive246{overscroll-behavior:none!important}
     </section>
     <section class="configSection" id="swReminderSettings724">
       <div class="configSectionTitle">🔔 예약 학습·미학습 재알림</div>
-      <div class="configNotice" style="margin:0 0 12px;background:#fff8e7;border-color:#fcd898;color:#92400e">알림 시간과 재알림 규칙을 저장할 수 있습니다. 앱 종료 상태의 푸시 알림은 HTTPS 배포·서비스 워커·서버 발송 기능을 추가 연결해야 활성화됩니다.</div>
+      <div class="configNotice" style="margin:0 0 12px;background:#fff8e7;border-color:#fcd898;color:#92400e">알림 시간과 재알림 규칙을 설정할 수 있습니다. 아래 기기 등록 버튼으로 푸시 수신을 활성화할 수 있으며, 서버 배포·예약 발송 설정이 필요합니다.</div>
       <div class="configRow"><div class="configCopy"><b>예약 학습 알림</b><span>아침·점심·저녁 알림 전체 사용</span></div><input id="swRemEnabled724" type="checkbox" class="configCheck"></div>
       <div class="configRow"><div class="configCopy"><b>아침 · 15문제</b><span>문제 발행 시간과 별도로 설정</span></div><div style="display:flex;gap:7px;align-items:center"><input id="swRemMorningOn724" type="checkbox" class="configCheck" aria-label="아침 알림 사용"><input id="swRemMorningTime724" type="time" class="configSelect" aria-label="아침 알림 시간"></div></div>
       <div class="configRow"><div class="configCopy"><b>점심 · 15문제</b><span>문제 발행 시간과 별도로 설정</span></div><div style="display:flex;gap:7px;align-items:center"><input id="swRemLunchOn724" type="checkbox" class="configCheck" aria-label="점심 알림 사용"><input id="swRemLunchTime724" type="time" class="configSelect" aria-label="점심 알림 시간"></div></div>
@@ -4166,7 +4166,7 @@ body.mvSwipeActive246{overscroll-behavior:none!important}
       <div class="configRow"><div class="configCopy"><b>재알림 간격</b><span>최초 학습 알림 이후</span></div><select id="swRemInterval724" class="configSelect"><option value="30">30분</option><option value="60">60분</option><option value="90">90분</option><option value="120">120분</option></select></div>
       <div class="configRow"><div class="configCopy"><b>재알림 횟수</b><span>학습하지 않았더라도 정해진 횟수 이후 중지</span></div><select id="swRemMax724" class="configSelect"><option value="1">1회</option><option value="2">2회</option><option value="3">3회</option></select></div>
       <div class="configRow"><div class="configCopy"><b>하루 알림 마지막 시각</b><span>늦은 시간 재알림 방지</span></div><input id="swRemQuiet724" type="time" class="configSelect" aria-label="재알림 마지막 시각"></div>
-      <div class="configNotice">모든 시간은 한국(Asia/Seoul) 기준입니다. 위 설정은 하단 <b>설정 저장</b> 버튼으로 저장합니다. 푸시 전송은 아직 활성화되지 않았습니다.</div>
+      <div class="configNotice">모든 시간은 한국(Asia/Seoul) 기준입니다. 위 설정은 하단 <b>설정 저장</b> 버튼으로 저장합니다. 푸시를 받으려면 이 기기에서 알림 등록과 서버 설정이 필요합니다.</div>
     </section>
     <details class="usageDetail"><summary>🔎 단어 비교 사용법</summary><div class="usageBody">Drawer 메뉴의 <b>단어 비교</b>에서 영어 단어나 한글 뜻을 검색하세요. 마스터에 등록된 유의어와 뜻이 비슷한 학습 단어를 예문과 함께 비교할 수 있습니다. 비교 카드의 단어를 누르면 그 단어를 새 기준으로 계속 탐색합니다.</div></details>
     <details class="usageDetail"><summary>🔊 학습 모드 음성 설정</summary><div class="usageBody">읽기 속도와 학습 반복 설정을 한곳에서 관리합니다. 예문·패턴·Collocation·유의어 반복 횟수, 단어만 읽기 횟수, 연속 재생 학습 횟수를 같은 섹션에서 설정할 수 있으며 각 값은 서로 독립적으로 적용됩니다.</div></details><details class="usageDetail"><summary>⚙ 단어 읽기와 연속 학습 횟수</summary><div class="usageBody"><b>단어만 읽기 횟수</b>와 <b>연속 재생 학습 횟수</b>는 서로 독립적으로 설정됩니다. 기본값은 각각 <b>3회</b>와 <b>1회</b>입니다. 단어 읽기 횟수는 한 카드에서 영어 단어와 한글 뜻을 읽는 횟수이고, 연속 학습 횟수는 선택한 DAY 전체를 처음부터 끝까지 반복하는 회수입니다.</div></details><details class="usageDetail"><summary>🔤 단어 읽기 모드</summary><div class="usageBody">홈의 <b>자동 읽기 범위</b>에서 <b>단어 읽기</b>를 선택하면 각 카드에서 <b>영어 단어 → 한글 뜻</b>만 Config에서 지정한 횟수만큼 읽고 다음 단어로 이동합니다. 이 상태에서 <b>현재 단어</b>를 누르면 영어 단어와 한글 뜻을 제한 없이 반복합니다. 반복 종료 방식은 선택 학습과 일반 DAY 학습의 규칙을 그대로 따릅니다.</div></details><details class="usageDetail"><summary>🔁 현재 단어 반복</summary><div class="usageBody"><b>DAY별 선택 학습 중</b>에는 현재 단어를 제한 없이 반복합니다. <b>반복 종료</b>를 누르면 현재 읽기를 끝까지 마친 뒤 다음 단어부터 전체 반복 학습을 자연스럽게 이어갑니다.<br><br><b>일반 DAY 학습 중</b>에는 현재 단어만 제한 없이 반복합니다. <b>반복 종료</b>를 누르면 현재 읽기를 끝까지 마친 뒤 그 자리에서 정지합니다.</div></details><details class="usageDetail"><summary>📝 퀴즈 조작과 음성 설정</summary><div class="usageBody">Config의 <b>퀴즈 단어 읽기 횟수</b>에서 1~5회를 선택할 수 있습니다. 퀴즈 화면에서는 왼쪽으로 밀면 다음 문제, 오른쪽으로 밀면 이전 문제로 이동합니다. ☰ 메뉴는 주요 화면에서 열 수 있습니다. 전체 통계는 학습 대시보드에서 확인하고 DAY별 스코어·망각곡선은 TOEFL VOCA의 하단 탭에서 이용하세요.</div></details><details class="usageDetail" open><summary>🎧 Day Loop Training 사용법</summary><div class="usageBody">
@@ -36267,4 +36267,5 @@ let loadToken=0;
   #homePage .spvDayGrid133 .myClassTitle{font-size:12px!important;margin-top:9px!important}
 }
 </style>
+<script src="./sayward-push-client.js" defer></script>
 </body></html>
